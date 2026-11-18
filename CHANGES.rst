@@ -28,6 +28,9 @@ Version history
 - Fixed many-to-many link tables leaking onto same-named tables in other schemas, which
   generated invalid relationships and made mapper configuration fail with
   ``NoForeignKeysError``
+- Fixed expression indexes (such as ``lower(email)``) being rendered without their
+  expressions, which made ``create_all`` fail or silently dropped the expression part
+  (`#493 <https://github.com/agronholm/sqlacodegen/pull/493>`_; PR by @jayhemnani9910)
 
 **4.0.4**
 
