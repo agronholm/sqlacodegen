@@ -25,6 +25,9 @@ Version history
 - Fixed a column named ``registry`` being rendered as-is, which made SQLAlchemy warn
   that the attribute should be left reserved for the declarative class registry; it is
   now renamed to ``registry_`` the same way a ``metadata`` column already was
+- Fixed many-to-many link tables leaking onto same-named tables in other schemas, which
+  generated invalid relationships and made mapper configuration fail with
+  ``NoForeignKeysError``
 
 **4.0.4**
 
