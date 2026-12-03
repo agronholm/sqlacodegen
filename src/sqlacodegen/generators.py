@@ -319,15 +319,12 @@ class TablesGenerator(CodeGenerator):
         self.module_imports.add(pgkname)
 
     def group_imports(self) -> list[list[str]]:
-        future_imports: list[str] = []
         stdlib_imports: list[str] = []
         thirdparty_imports: list[str] = []
 
         def get_collection(package: str) -> list[str]:
             collection = thirdparty_imports
-            if package == "__future__":
-                collection = future_imports
-            elif package in self.stdlib_module_names:
+            if package in self.stdlib_module_names:
                 collection = stdlib_imports
             elif package in sys.modules:
                 if "site-packages" not in (sys.modules[package].__file__ or ""):
@@ -344,11 +341,7 @@ class TablesGenerator(CodeGenerator):
             collection = get_collection(module)
             collection.append(f"import {module}")
 
-        return [
-            group
-            for group in (future_imports, stdlib_imports, thirdparty_imports)
-            if group
-        ]
+        return [group for group in (stdlib_imports, thirdparty_imports) if group]
 
     def generate_models(self) -> list[Model]:
         models = [Model(table) for table in self.metadata.sorted_tables]
