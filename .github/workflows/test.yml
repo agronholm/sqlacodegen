@@ -14,8 +14,8 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
         sqlalchemy: [">=2.1,<2.2"]
         include:
-          # SQLAlchemy 2.1 requires Python 3.11 or later.
-          - python-version: "3.10"
+          # Keep the oldest supported SQLAlchemy series covered.
+          - python-version: "3.11"
             sqlalchemy: ">=2.0.29,<2.1"
     runs-on: ubuntu-latest
     steps:
