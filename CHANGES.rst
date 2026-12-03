@@ -4,6 +4,7 @@ Version history
 **UNRELEASED**
 
 - Dropped support for Python 3.10
+- Added support for Python 3.15
 - Printed informational dependency messages to ``stderr`` instead of ``stdout``
   to prevent corrupting generated model code when stdout is redirected
   (`#451 <https://github.com/agronholm/sqlacodegen/issues/451>`_; PR by @Rajan-vish)
