@@ -8,8 +8,6 @@ from pathlib import Path
 
 import pytest
 
-future_imports = "from __future__ import annotations\n\n"
-
 
 @pytest.fixture
 def db_path(tmp_path: Path) -> Path:
