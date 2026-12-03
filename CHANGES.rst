@@ -1,7 +1,7 @@
 Version history
 ===============
 
-**UNRELEASED**
+**5.0.0**
 
 - Dropped support for Python 3.10 and added support for Python 3.15
 - Printed informational dependency messages to ``stderr`` instead of ``stdout``
