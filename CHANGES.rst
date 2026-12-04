@@ -1,6 +1,12 @@
 Version history
 ===============
 
+**UNRELEASED**
+
+- Fixed tables in the default schema being generated twice when ``--schemas`` lists the
+  default schema and another schema with foreign keys into it
+  (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_)
+
 **5.0.0**
 
 - Dropped support for Python 3.10 and added support for Python 3.15
