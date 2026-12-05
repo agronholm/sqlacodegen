@@ -178,6 +178,39 @@ t_foo = Table(
     )
 
 
+def test_cli_default_schema(db_path: Path, tmp_path: Path) -> None:
+    output_path = tmp_path / "outfile"
+    subprocess.run(
+        [
+            "sqlacodegen",
+            f"sqlite:///{db_path}",
+            "--generator",
+            "tables",
+            "--schemas",
+            "main",
+            "--outfile",
+            str(output_path),
+        ],
+        check=True,
+    )
+
+    assert (
+        output_path.read_text()
+        == """\
+from sqlalchemy import Column, Integer, MetaData, Table, Text
+
+metadata = MetaData()
+
+
+t_foo = Table(
+    'foo', metadata,
+    Column('id', Integer, primary_key=True),
+    Column('name', Text, nullable=False)
+)
+"""
+    )
+
+
 def test_cli_invalid_engine_arg(db_path: Path, tmp_path: Path) -> None:
     output_path = tmp_path / "outfile"
 

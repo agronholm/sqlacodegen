@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from importlib.metadata import entry_points, version
 from typing import Any, TextIO
 
+from sqlalchemy import inspect
 from sqlalchemy.engine import create_engine
 from sqlalchemy.schema import MetaData
 
@@ -130,6 +131,10 @@ def main() -> None:
             file=sys.stderr,
         )
 
+    # Foreign keys into the default schema reflect with no schema, so reflect the
+    # default schema the same way or its tables end up in the metadata twice
+    default_schema = inspect(engine).default_schema_name
+    schemas = [None if schema == default_schema else schema for schema in schemas]
     for schema in schemas:
         metadata.reflect(
             engine, schema, (generator.views_supported and not args.noviews), tables
