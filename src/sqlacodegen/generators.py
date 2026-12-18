@@ -2071,8 +2071,11 @@ class SQLModelGenerator(DeclarativeGenerator):
         native_kwargs: dict[str, Any] = {}
         non_native_kwargs: dict[str, Any] = {}
         for key, value in kwargs.items():
+            # Relationship() has a flag of its own for the delete-orphan cascade
+            if key == "cascade" and value == repr("all, delete-orphan"):
+                native_kwargs["cascade_delete"] = True
             # The following keyword arguments are natively supported in Relationship
-            if key in (
+            elif key in (
                 "back_populates",
                 "cascade_delete",
                 "passive_deletes",
