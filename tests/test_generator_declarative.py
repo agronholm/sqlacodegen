@@ -971,7 +971,7 @@ class OtherItems(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
     simple_items: Mapped['SimpleItems'] = relationship('SimpleItems', uselist=False, \
-back_populates='other_item', cascade='all, delete', passive_deletes=True)
+back_populates='other_item', cascade='all, delete-orphan', passive_deletes=True)
 
 
 class SimpleItems(Base):

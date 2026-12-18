@@ -1873,7 +1873,13 @@ class DeclarativeGenerator(TablesGenerator):
                 )
             )
         ):
-            kwargs["cascade"] = repr("all, delete")
+            # A child with a NOT NULL foreign key can't be kept without its parent,
+            # so removing it from the parent has to delete it too
+            if any(not column.nullable for column in constraint.columns):
+                kwargs["cascade"] = repr("all, delete-orphan")
+            else:
+                kwargs["cascade"] = repr("all, delete")
+
             kwargs["passive_deletes"] = True
 
         return kwargs

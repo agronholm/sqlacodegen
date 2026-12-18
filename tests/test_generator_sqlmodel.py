@@ -172,7 +172,7 @@ def test_onetomany_ondelete_cascade(generator: CodeGenerator) -> None:
 
                 cascade_items: list['CascadeItems'] = Relationship(\
 back_populates='container', passive_deletes=True, \
-sa_relationship_kwargs={'cascade': 'all, delete'})
+sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
 
 
             class CascadeItems(SQLModel, table=True):
