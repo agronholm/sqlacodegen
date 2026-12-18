@@ -1146,11 +1146,6 @@ class DeclarativeGenerator(TablesGenerator):
             if model.relationships:
                 self.add_literal_import("sqlalchemy.orm", "relationship")
 
-            # Collect the modules the Mapped[] annotations use (uuid, datetime,
-            # decimal) now, so attribute names can avoid them
-            for column in model.table.columns:
-                self.render_column_python_type(column)
-
     def generate_models(self) -> list[Model]:
         models_by_table_name: dict[str, Model] = {}
 
@@ -1230,7 +1225,7 @@ class DeclarativeGenerator(TablesGenerator):
         # attributes
         global_names = {
             name for namespace in self.imports.values() for name in namespace
-        } | self.module_imports
+        }
         for model in models_by_table_name.values():
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
@@ -1418,10 +1413,22 @@ class DeclarativeGenerator(TablesGenerator):
 
             model.name = self.find_free_name(preferred_name, global_names)
 
-            # Fill in the names for column attributes
+            # Fill in the names for column attributes. A column attribute named like
+            # a module used in the annotations of this class (uuid, datetime, decimal)
+            # would shadow that module, so those names are off limits for them.
+            annotation_modules = {
+                name.split(".")[0]
+                for column_attr in model.columns
+                for name in re.findall(
+                    r"[\w.]+", self.render_column_python_type(column_attr.column)
+                )
+                if "." in name
+            }
             local_names: set[str] = set()
             for column_attr in model.columns:
-                self.generate_column_attr_name(column_attr, global_names, local_names)
+                self.generate_column_attr_name(
+                    column_attr, global_names, local_names | annotation_modules
+                )
                 local_names.add(column_attr.name)
 
             # Fill in the names for relationship attributes

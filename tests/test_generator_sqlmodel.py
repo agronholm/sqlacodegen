@@ -267,6 +267,32 @@ def test_uuid(generator: CodeGenerator) -> None:
     )
 
 
+def test_column_named_like_annotation_module(generator: CodeGenerator) -> None:
+    Table(
+        "named_uuid",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("uuid", Uuid, nullable=False),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+            import uuid
+
+            from sqlalchemy import Column, Integer, Uuid
+            from sqlmodel import Field, SQLModel
+
+            class NamedUuid(SQLModel, table=True):
+                __tablename__ = 'named_uuid'
+
+                id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+                uuid_: uuid.UUID = Field(sa_column=Column('uuid', Uuid, \
+nullable=False))
+        """,
+    )
+
+
 def test_check_constraint_not_converted_to_enum(generator: CodeGenerator) -> None:
     Table(
         "users",

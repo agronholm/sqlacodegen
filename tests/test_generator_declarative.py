@@ -2192,13 +2192,20 @@ def test_column_named_like_annotation_module(generator: CodeGenerator) -> None:
         Column("id", INTEGER, primary_key=True),
         Column("uuid", postgresql.UUID, nullable=False),
     )
+    # No annotation in this class uses the uuid module, so nothing gets renamed here
+    Table(
+        "labels",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("uuid", VARCHAR, nullable=False),
+    )
 
     validate_code(
         generator.generate(),
         """\
 import uuid
 
-from sqlalchemy import Integer, UUID
+from sqlalchemy import Integer, String, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 class Base(DeclarativeBase):
@@ -2210,6 +2217,13 @@ class Accounts(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uuid_: Mapped[uuid.UUID] = mapped_column('uuid', UUID, nullable=False)
+
+
+class Labels(Base):
+    __tablename__ = 'labels'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uuid: Mapped[str] = mapped_column(String, nullable=False)
 """,
     )
 

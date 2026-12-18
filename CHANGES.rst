@@ -1,6 +1,14 @@
 Version history
 ===============
 
+**UNRELEASED**
+
+- Fixed a column named like a module used in the type annotations of its class
+  (``uuid``, ``datetime``, ``decimal``) shadowing that module, which made the generated
+  declarative, dataclass and SQLModel models fail at import with ``AttributeError``; the
+  attribute is now renamed
+  (`#331 <https://github.com/agronholm/sqlacodegen/issues/331>`_; PR by @jayhemnani9910)
+
 **5.0.0**
 
 - Dropped support for Python 3.10 and added support for Python 3.15
@@ -29,10 +37,6 @@ Version history
 - Fixed many-to-many link tables leaking onto same-named tables in other schemas, which
   generated invalid relationships and made mapper configuration fail with
   ``NoForeignKeysError``
-- Fixed a column named like a module used in the type annotations (``uuid``,
-  ``datetime``, ``decimal``) shadowing that module, which made the generated declarative
-  and dataclass models fail at import with ``AttributeError``; the attribute is now renamed
-  (`#331 <https://github.com/agronholm/sqlacodegen/issues/331>`_; PR by @jayhemnani9910)
 
 **4.0.4**
 
