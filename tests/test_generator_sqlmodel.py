@@ -143,6 +143,51 @@ back_populates='simple_goods')
     )
 
 
+def test_onetomany_ondelete_cascade(generator: CodeGenerator) -> None:
+    Table(
+        "cascade_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("container_id", INTEGER, nullable=False),
+        ForeignKeyConstraint(
+            ["container_id"], ["cascade_containers.id"], ondelete="CASCADE"
+        ),
+    )
+    Table(
+        "cascade_containers",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+            from sqlalchemy import Column, ForeignKey, Integer
+            from sqlmodel import Field, Relationship, SQLModel
+
+            class CascadeContainers(SQLModel, table=True):
+                __tablename__ = 'cascade_containers'
+
+                id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+
+                cascade_items: list['CascadeItems'] = Relationship(\
+back_populates='container', passive_deletes=True, \
+sa_relationship_kwargs={'cascade': 'all, delete'})
+
+
+            class CascadeItems(SQLModel, table=True):
+                __tablename__ = 'cascade_items'
+
+                id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+                container_id: int = Field(sa_column=Column('container_id', \
+ForeignKey('cascade_containers.id', ondelete='CASCADE'), nullable=False))
+
+                container: 'CascadeContainers' = Relationship(\
+back_populates='cascade_items')
+        """,
+    )
+
+
 def test_onetomany_multiref(generator: CodeGenerator) -> None:
     Table(
         "simple_items_multiref",

@@ -1857,14 +1857,23 @@ class DeclarativeGenerator(TablesGenerator):
         if relationship.backref:
             kwargs["back_populates"] = repr(relationship.backref.name)
 
+        # On the parent side of an ON DELETE CASCADE foreign key, delete the loaded
+        # children along with the parent and leave the unloaded ones to the database,
+        # instead of setting their foreign keys to NULL. Self referential one-to-one
+        # relationships are left alone, as their two sides can't be told apart here.
+        constraint = relationship.constraint
         if (
-            relationship.type is RelationshipType.ONE_TO_MANY
-            and relationship.constraint
-            and any(
-                fk.ondelete and fk.ondelete.upper() == "CASCADE"
-                for fk in relationship.constraint.elements
+            constraint is not None
+            and (constraint.ondelete or "").upper() == "CASCADE"
+            and (
+                relationship.type is RelationshipType.ONE_TO_MANY
+                or (
+                    relationship.type is RelationshipType.ONE_TO_ONE
+                    and constraint.table is not relationship.source.table
+                )
             )
         ):
+            kwargs["cascade"] = repr("all, delete")
             kwargs["passive_deletes"] = True
 
         return kwargs

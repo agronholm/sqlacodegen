@@ -1,6 +1,14 @@
 Version history
 ===============
 
+**UNRELEASED**
+
+- Added ``cascade='all, delete'`` and ``passive_deletes=True`` to the parent side of
+  generated one-to-many and one-to-one relationships whose foreign key uses
+  ``ON DELETE CASCADE``, so that deleting the parent no longer tries to set the foreign
+  keys of its children to ``NULL``
+  (`#387 <https://github.com/agronholm/sqlacodegen/issues/387>`_; PR by @draarivpatel-ui)
+
 **5.0.0**
 
 - Dropped support for Python 3.10 and added support for Python 3.15
@@ -29,9 +37,6 @@ Version history
 - Fixed many-to-many link tables leaking onto same-named tables in other schemas, which
   generated invalid relationships and made mapper configuration fail with
   ``NoForeignKeysError``
-- Added ``passive_deletes=True`` to generated one-to-many relationships whose foreign key
-  uses ``ON DELETE CASCADE``, so SQLAlchemy leaves deleting the child rows to the database
-  (`#387 <https://github.com/agronholm/sqlacodegen/issues/387>`_; PR by @draarivpatel-ui)
 
 **4.0.4**
 
