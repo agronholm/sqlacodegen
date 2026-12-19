@@ -10,7 +10,8 @@ Version history
   ``'all, delete-orphan'`` (``cascade_delete=True`` with the ``sqlmodels`` generator), so
   that a child removed from its parent is deleted as well; otherwise it is
   ``'all, delete'``
-  (`#387 <https://github.com/agronholm/sqlacodegen/issues/387>`_; PR by @draarivpatel-ui)
+  (`#387 <https://github.com/agronholm/sqlacodegen/issues/387>`_; PR by @draarivpatel-ui,
+  revised by @sheinbergon)
 
 **5.0.0**
 
