@@ -59,6 +59,7 @@ test = [
     "coverage >= 7",
     "psycopg[binary]",
     "mysql-connector-python",
+    "pymssql",
 ]
 
 [tool.setuptools_scm]

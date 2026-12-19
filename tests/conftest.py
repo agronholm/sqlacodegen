@@ -1,10 +1,9 @@
 from textwrap import dedent
-from typing import cast
 
 import pytest
 import sqlalchemy
 from pytest import FixtureRequest
-from sqlalchemy.engine import Engine, create_engine, create_mock_engine
+from sqlalchemy.engine import Engine, create_engine
 from sqlalchemy.orm import clear_mappers, configure_mappers
 from sqlalchemy.schema import MetaData
 
@@ -24,8 +23,7 @@ def engine(request: FixtureRequest) -> Engine:
     elif dialect == "mysql":
         return create_engine("mysql+mysqlconnector://testdb")
     elif dialect == "mssql":
-        # No SQL Server driver in the test dependencies
-        return cast(Engine, create_mock_engine("mssql://", None))
+        return create_engine("mssql+pymssql://testdb")
     else:
         return create_engine("sqlite:///:memory:")
 
