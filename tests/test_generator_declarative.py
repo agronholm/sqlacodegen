@@ -1580,8 +1580,7 @@ class SimpleAutoincrementItems(Base):
     indirect=["engine"],
 )
 def test_non_identity_pk(generator: CodeGenerator, autoincrement: str) -> None:
-    # SQL Server only, and there only for the key that would pass for an IDENTITY
-    # column: the string and composite keys never do
+    # Only the single-column integer key is affected, and only on SQL Server
     Table(
         "simple_items",
         generator.metadata,

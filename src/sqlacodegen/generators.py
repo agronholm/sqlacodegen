@@ -469,10 +469,8 @@ class TablesGenerator(CodeGenerator):
         is_autoincrement = (
             isinstance(column.autoincrement, bool) and column.autoincrement
         )
-        # SQLAlchemy takes a lone integer or numeric primary key column for an
-        # autoincrementing one unless told otherwise. On SQL Server, it then wraps any
-        # INSERT that sets the column in SET IDENTITY_INSERT, which fails unless the
-        # column really is IDENTITY.
+        # SQL Server: SQLAlchemy assumes a single-column integer primary key is
+        # IDENTITY, and inserts with an explicit value fail if it isn't
         is_mistaken_for_identity = (
             self.bind.dialect.name == "mssql"
             and column.autoincrement is False
