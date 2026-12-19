@@ -1580,7 +1580,7 @@ class SimpleAutoincrementItems(Base):
     indirect=["engine"],
 )
 def test_non_identity_pk(generator: CodeGenerator, autoincrement: str) -> None:
-    # Only the single-column integer key is affected, and only on SQL Server
+    # Only the single-column integer key is affected, and only on a listed dialect
     Table(
         "simple_items",
         generator.metadata,
