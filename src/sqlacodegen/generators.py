@@ -1867,6 +1867,28 @@ class DeclarativeGenerator(TablesGenerator):
         if relationship.backref:
             kwargs["back_populates"] = repr(relationship.backref.name)
 
+        # Mirror ON DELETE CASCADE on the parent side, instead of letting the ORM null
+        # the children's foreign keys (self-referential one-to-one is not handled)
+        constraint = relationship.constraint
+        if (
+            constraint is not None
+            and (constraint.ondelete or "").upper() == "CASCADE"
+            and (
+                relationship.type is RelationshipType.ONE_TO_MANY
+                or (
+                    relationship.type is RelationshipType.ONE_TO_ONE
+                    and constraint.table is not relationship.source.table
+                )
+            )
+        ):
+            # A child with a NOT NULL foreign key can't outlive its parent
+            if any(not column.nullable for column in constraint.columns):
+                kwargs["cascade"] = repr("all, delete-orphan")
+            else:
+                kwargs["cascade"] = repr("all, delete")
+
+            kwargs["passive_deletes"] = True
+
         return kwargs
 
 
@@ -2046,6 +2068,11 @@ class SQLModelGenerator(DeclarativeGenerator):
         if isinstance(relationship.association_table, ModelClass):
             del kwargs["secondary"]
             kwargs["link_model"] = relationship.association_table.name
+
+        # The delete-orphan cascade is passed as cascade_delete= rather than cascade=
+        if kwargs.get("cascade") == repr("all, delete-orphan"):
+            del kwargs["cascade"]
+            kwargs["cascade_delete"] = True
 
         return kwargs
 

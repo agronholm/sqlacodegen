@@ -3,6 +3,15 @@ Version history
 
 **UNRELEASED**
 
+- Added ``passive_deletes=True`` and a delete cascade to the parent side of generated
+  one-to-many and one-to-one relationships whose foreign key uses ``ON DELETE CASCADE``,
+  so that deleting the parent deletes its children instead of setting their foreign keys
+  to ``NULL``. If the foreign key is ``NOT NULL``, the cascade is
+  ``'all, delete-orphan'`` (``cascade_delete=True`` with the ``sqlmodels`` generator), so
+  that a child removed from its parent is deleted as well; otherwise it is
+  ``'all, delete'``
+  (`#387 <https://github.com/agronholm/sqlacodegen/issues/387>`_; PR by @draarivpatel-ui,
+  revised by @sheinbergon)
 - Fixed inserts failing on SQL Server with models generated for a table whose integer
   primary key is not an ``IDENTITY`` column, by rendering ``autoincrement=False`` for
   such columns
