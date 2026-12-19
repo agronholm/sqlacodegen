@@ -1860,7 +1860,8 @@ class DeclarativeGenerator(TablesGenerator):
         # On the parent side of an ON DELETE CASCADE foreign key, delete the loaded
         # children along with the parent and leave the unloaded ones to the database,
         # instead of setting their foreign keys to NULL. Self referential one-to-one
-        # relationships are left alone, as their two sides can't be told apart here.
+        # relationships are not covered: both of their sides are on the table of the
+        # foreign key, which the check below takes for the child side.
         constraint = relationship.constraint
         if (
             constraint is not None
@@ -2062,6 +2063,11 @@ class SQLModelGenerator(DeclarativeGenerator):
             del kwargs["secondary"]
             kwargs["link_model"] = relationship.association_table.name
 
+        # The delete-orphan cascade is passed as cascade_delete= rather than cascade=
+        if kwargs.get("cascade") == repr("all, delete-orphan"):
+            del kwargs["cascade"]
+            kwargs["cascade_delete"] = True
+
         return kwargs
 
     def render_relationship(self, relationship: RelationshipAttribute) -> str:
@@ -2071,11 +2077,8 @@ class SQLModelGenerator(DeclarativeGenerator):
         native_kwargs: dict[str, Any] = {}
         non_native_kwargs: dict[str, Any] = {}
         for key, value in kwargs.items():
-            # Relationship() has a flag of its own for the delete-orphan cascade
-            if key == "cascade" and value == repr("all, delete-orphan"):
-                native_kwargs["cascade_delete"] = True
             # The following keyword arguments are natively supported in Relationship
-            elif key in (
+            if key in (
                 "back_populates",
                 "cascade_delete",
                 "passive_deletes",

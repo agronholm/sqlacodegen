@@ -171,7 +171,7 @@ def test_onetomany_ondelete_cascade(generator: CodeGenerator) -> None:
                 id: int = Field(sa_column=Column('id', Integer, primary_key=True))
 
                 cascade_items: list['CascadeItems'] = Relationship(\
-back_populates='container', cascade_delete=True, passive_deletes=True)
+back_populates='container', passive_deletes=True, cascade_delete=True)
 
 
             class CascadeItems(SQLModel, table=True):
