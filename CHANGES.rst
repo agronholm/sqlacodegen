@@ -1,6 +1,13 @@
 Version history
 ===============
 
+**UNRELEASED**
+
+- Fixed inserts failing on SQL Server with models generated for a table whose integer
+  primary key is not an ``IDENTITY`` column, by rendering ``autoincrement=False`` for
+  such columns
+  (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
+
 **5.0.0**
 
 - Dropped support for Python 3.10 and added support for Python 3.15

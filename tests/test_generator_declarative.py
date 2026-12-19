@@ -1571,6 +1571,56 @@ class SimpleAutoincrementItems(Base):
     )
 
 
+@pytest.mark.parametrize("engine", ["mssql"], indirect=["engine"])
+def test_mssql_non_identity_pk(generator: CodeGenerator) -> None:
+    # Only the lone integer primary key would be assumed to be an IDENTITY column
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True, autoincrement=False),
+    )
+    Table(
+        "simple_strings",
+        generator.metadata,
+        Column("id", VARCHAR(20), primary_key=True, autoincrement=False),
+    )
+    Table(
+        "simple_composites",
+        generator.metadata,
+        Column("id1", INTEGER, primary_key=True, autoincrement=False),
+        Column("id2", INTEGER, primary_key=True, autoincrement=False),
+    )
+    validate_code(
+        generator.generate(),
+        """\
+from sqlalchemy import Integer, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+class Base(DeclarativeBase):
+    pass
+
+
+class SimpleComposites(Base):
+    __tablename__ = 'simple_composites'
+
+    id1: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id2: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class SimpleItems(Base):
+    __tablename__ = 'simple_items'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+
+
+class SimpleStrings(Base):
+    __tablename__ = 'simple_strings'
+
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)
+        """,
+    )
+
+
 def test_joined_inheritance(generator: CodeGenerator) -> None:
     Table(
         "simple_sub_items",

@@ -31,7 +31,9 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Identity,
     Index,
+    Integer,
     MetaData,
+    Numeric,
     PrimaryKeyConstraint,
     String,
     Table,
@@ -467,6 +469,18 @@ class TablesGenerator(CodeGenerator):
         is_autoincrement = (
             isinstance(column.autoincrement, bool) and column.autoincrement
         )
+        # SQLAlchemy assumes that a lone integer primary key column autoincrements
+        # unless told otherwise. On SQL Server, that makes it wrap any INSERT that sets
+        # the column in SET IDENTITY_INSERT, which fails if the column isn't IDENTITY.
+        is_wrongly_assumed_identity = (
+            self.bind.dialect.name == "mssql"
+            and column.autoincrement is False
+            and column.primary_key
+            and len(column.table.primary_key.columns) == 1
+            and isinstance(column.type, (Integer, Numeric))
+            and column.server_default is None
+            and not column.foreign_keys
+        )
         has_index = any(
             set(i.columns) == {column} and uses_default_name(i)
             for i in column.table.indexes
@@ -492,6 +506,8 @@ class TablesGenerator(CodeGenerator):
             kwargs["primary_key"] = True
         if is_autoincrement and is_primary:
             kwargs["autoincrement"] = True
+        elif is_wrongly_assumed_identity:
+            kwargs["autoincrement"] = False
         if not column.nullable and not column.primary_key:
             kwargs["nullable"] = False
         if column.nullable and is_part_of_composite_pk:

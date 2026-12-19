@@ -1,9 +1,10 @@
 from textwrap import dedent
+from typing import cast
 
 import pytest
 import sqlalchemy
 from pytest import FixtureRequest
-from sqlalchemy.engine import Engine, create_engine
+from sqlalchemy.engine import Engine, create_engine, create_mock_engine
 from sqlalchemy.orm import clear_mappers, configure_mappers
 from sqlalchemy.schema import MetaData
 
@@ -22,6 +23,9 @@ def engine(request: FixtureRequest) -> Engine:
         return create_engine("postgresql+psycopg:///testdb")
     elif dialect == "mysql":
         return create_engine("mysql+mysqlconnector://testdb")
+    elif dialect == "mssql":
+        # A mock engine, as the tests have no SQL Server driver to create a real one
+        return cast(Engine, create_mock_engine("mssql://", None))
     else:
         return create_engine("sqlite:///:memory:")
 
