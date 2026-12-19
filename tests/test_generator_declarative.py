@@ -1571,9 +1571,17 @@ class SimpleAutoincrementItems(Base):
     )
 
 
-@pytest.mark.parametrize("engine", ["mssql"], indirect=["engine"])
-def test_mssql_non_identity_pk(generator: CodeGenerator) -> None:
-    # Only the lone integer primary key would be assumed to be an IDENTITY column
+@pytest.mark.parametrize(
+    "engine, autoincrement",
+    [
+        pytest.param("mssql", ", autoincrement=False", id="mssql"),
+        pytest.param("postgresql", "", id="other_dialect"),
+    ],
+    indirect=["engine"],
+)
+def test_non_identity_pk(generator: CodeGenerator, autoincrement: str) -> None:
+    # SQL Server only, and there only for the key that would pass for an IDENTITY
+    # column: the string and composite keys never do
     Table(
         "simple_items",
         generator.metadata,
@@ -1592,7 +1600,7 @@ def test_mssql_non_identity_pk(generator: CodeGenerator) -> None:
     )
     validate_code(
         generator.generate(),
-        """\
+        f"""\
 from sqlalchemy import Integer, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -1610,7 +1618,7 @@ class SimpleComposites(Base):
 class SimpleItems(Base):
     __tablename__ = 'simple_items'
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True{autoincrement})
 
 
 class SimpleStrings(Base):

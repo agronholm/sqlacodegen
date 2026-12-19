@@ -24,7 +24,7 @@ def engine(request: FixtureRequest) -> Engine:
     elif dialect == "mysql":
         return create_engine("mysql+mysqlconnector://testdb")
     elif dialect == "mssql":
-        # A mock engine, as the tests have no SQL Server driver to create a real one
+        # Mocked, as there is no SQL Server driver among the test dependencies
         return cast(Engine, create_mock_engine("mssql://", None))
     else:
         return create_engine("sqlite:///:memory:")
