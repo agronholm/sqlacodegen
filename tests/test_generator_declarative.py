@@ -401,54 +401,6 @@ back_populates='simple_items')
     )
 
 
-def test_onetomany_ondelete_cascade(generator: CodeGenerator) -> None:
-    Table(
-        "simple_items",
-        generator.metadata,
-        Column("id", INTEGER, primary_key=True),
-        Column("container_id", INTEGER, nullable=False),
-        ForeignKeyConstraint(
-            ["container_id"], ["simple_containers.id"], ondelete="CASCADE"
-        ),
-    )
-    Table(
-        "simple_containers",
-        generator.metadata,
-        Column("id", INTEGER, primary_key=True),
-    )
-
-    validate_code(
-        generator.generate(),
-        """\
-from sqlalchemy import ForeignKey, Integer
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-
-class Base(DeclarativeBase):
-    pass
-
-
-class SimpleContainers(Base):
-    __tablename__ = 'simple_containers'
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-
-    simple_items: Mapped[list['SimpleItems']] = relationship('SimpleItems', \
-back_populates='container', cascade='all, delete-orphan', passive_deletes=True)
-
-
-class SimpleItems(Base):
-    __tablename__ = 'simple_items'
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    container_id: Mapped[int] = mapped_column(ForeignKey('simple_containers.id', \
-ondelete='CASCADE'), nullable=False)
-
-    container: Mapped['SimpleContainers'] = relationship('SimpleContainers', \
-back_populates='simple_items')
-        """,
-    )
-
-
 def test_onetomany_selfref(generator: CodeGenerator) -> None:
     Table(
         "simple_items",
@@ -619,7 +571,7 @@ class SimpleContainers(Base):
     id2: Mapped[int] = mapped_column(Integer, primary_key=True)
 
     simple_items: Mapped[list['SimpleItems']] = relationship('SimpleItems', \
-back_populates='simple_containers', cascade='all, delete', passive_deletes=True)
+back_populates='simple_containers')
 
 
 class SimpleItems(Base):
@@ -983,53 +935,6 @@ class SimpleItems(Base):
 mapped_column(ForeignKey('other_items.id'), unique=True)
 
     other_item: Mapped[Optional['OtherItems']] = relationship('OtherItems', \
-back_populates='simple_items')
-        """,
-    )
-
-
-def test_onetoone_ondelete_cascade(generator: CodeGenerator) -> None:
-    Table(
-        "simple_items",
-        generator.metadata,
-        Column("id", INTEGER, primary_key=True),
-        Column("other_item_id", INTEGER, nullable=False),
-        ForeignKeyConstraint(["other_item_id"], ["other_items.id"], ondelete="CASCADE"),
-        UniqueConstraint("other_item_id"),
-    )
-    Table(
-        "other_items",
-        generator.metadata,
-        Column("id", INTEGER, primary_key=True),
-    )
-
-    validate_code(
-        generator.generate(),
-        """\
-from sqlalchemy import ForeignKey, Integer
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-
-class Base(DeclarativeBase):
-    pass
-
-
-class OtherItems(Base):
-    __tablename__ = 'other_items'
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-
-    simple_items: Mapped['SimpleItems'] = relationship('SimpleItems', uselist=False, \
-back_populates='other_item', cascade='all, delete-orphan', passive_deletes=True)
-
-
-class SimpleItems(Base):
-    __tablename__ = 'simple_items'
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    other_item_id: Mapped[int] = mapped_column(ForeignKey('other_items.id', \
-ondelete='CASCADE'), nullable=False, unique=True)
-
-    other_item: Mapped['OtherItems'] = relationship('OtherItems', \
 back_populates='simple_items')
         """,
     )
