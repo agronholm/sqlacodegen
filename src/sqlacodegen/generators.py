@@ -1857,11 +1857,8 @@ class DeclarativeGenerator(TablesGenerator):
         if relationship.backref:
             kwargs["back_populates"] = repr(relationship.backref.name)
 
-        # On the parent side of an ON DELETE CASCADE foreign key, delete the loaded
-        # children along with the parent and leave the unloaded ones to the database,
-        # instead of setting their foreign keys to NULL. Self referential one-to-one
-        # relationships are not covered: both of their sides are on the table of the
-        # foreign key, which the check below takes for the child side.
+        # Mirror ON DELETE CASCADE on the parent side, instead of letting the ORM null
+        # the children's foreign keys (self-referential one-to-one is not handled)
         constraint = relationship.constraint
         if (
             constraint is not None
@@ -1874,8 +1871,7 @@ class DeclarativeGenerator(TablesGenerator):
                 )
             )
         ):
-            # A child with a NOT NULL foreign key can't be kept without its parent,
-            # so removing it from the parent has to delete it too
+            # A child with a NOT NULL foreign key can't outlive its parent
             if any(not column.nullable for column in constraint.columns):
                 kwargs["cascade"] = repr("all, delete-orphan")
             else:
