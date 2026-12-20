@@ -12,9 +12,11 @@ Version history
   ``'all, delete'``
   (`#387 <https://github.com/agronholm/sqlacodegen/issues/387>`_; PR by @draarivpatel-ui,
   revised by @sheinbergon)
-- Fixed integer primary keys that the database reports as not autoincrementing being
-  rendered without ``autoincrement=False``. SQLAlchemy then assumed that they
-  autoincrement, which made inserts with an explicit key fail on SQL Server
+- Fixed integer and numeric primary keys that the database reports as not
+  autoincrementing being rendered without ``autoincrement=False``. SQLAlchemy then
+  assumed that they autoincrement, which made inserts with an explicit key fail on SQL
+  Server. On PostgreSQL, a key assigned by a trigger is no longer fetched after an
+  insert unless ``server_default=FetchedValue()`` is added to its column by hand
   (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
 
 **5.0.0**
