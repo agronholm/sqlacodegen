@@ -5,7 +5,7 @@ import sys
 from collections.abc import Collection, Mapping
 from typing import Any, Literal, cast
 
-from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint
+from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint, inspect
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.sql import ClauseElement
 from sqlalchemy.sql.elements import TextClause
@@ -198,37 +198,48 @@ def qualified_table_name(table: Table) -> str:
         return str(table.name)
 
 
+def get_table_schemas(engine: Engine, metadata: MetaData) -> dict[str, str | None]:
+    """Return the schema of each table that was reflected without one, by its name."""
+    if engine.dialect.name == "postgresql":
+        # A name without a schema refers to the first table by that name on the search
+        # path, which can have more schemas than the default one
+        with engine.connect() as connection:
+            result = connection.exec_driver_sql(
+                "SELECT c.relname, n.nspname FROM pg_catalog.pg_class c "
+                "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE pg_catalog.pg_table_is_visible(c.oid)"
+            )
+            return {name: schema for name, schema in result}
+
+    default_schema = inspect(engine).default_schema_name
+    return {t.name: default_schema for t in metadata.tables.values() if not t.schema}
+
+
 def merge_duplicate_tables(
     metadata: MetaData,
-    table_schemas: Mapping[str, str],
+    table_schemas: Mapping[str, str | None],
     named_schemas: Collection[str | None],
 ) -> None:
     """
     Merge the tables that were reflected both with and without their schema.
 
     A foreign key from another schema can add its target to the metadata a second
-    time. PostgreSQL leaves out the schema of a foreign key's target if that table is
-    visible on the search path, even if its schema was reflected by name. Other
-    databases, such as MySQL, name that schema even if the default schema was reflected
-    without one.
+    time. PostgreSQL leaves out the schema of a target that is visible on the search
+    path, and other databases name the schema of a target in the default schema.
 
-    Of each such pair, the table with the schema is kept if that schema was reflected
-    by name, and the one without it otherwise. The other table is removed, and the
-    foreign keys that referred to it are pointed at the table that was kept.
+    The table with the schema is kept if that schema was reflected by name, and the one
+    without it otherwise. Foreign keys to the removed table are pointed at the kept one.
 
     :param table_schemas: the schema of each table that was reflected without one, by
-        the name of the table
+        its name
     :param named_schemas: the schemas that were reflected by name
 
     """
     duplicates: dict[Table, Table] = {}
     for unqualified in metadata.tables.values():
         schema = table_schemas.get(unqualified.name)
-        if unqualified.schema is not None or schema is None:
-            continue
-
         qualified = metadata.tables.get(f"{schema}.{unqualified.name}")
-        if qualified is None:
+        if unqualified.schema or not schema or qualified is None:
             continue
 
         if schema in named_schemas:
@@ -237,9 +248,6 @@ def merge_duplicate_tables(
             duplicates[qualified] = unqualified
 
     for table in metadata.tables.values():
-        if table in duplicates:
-            continue
-
         for constraint in table.foreign_key_constraints:
             target = duplicates.get(constraint.referred_table)
             if target is None:
@@ -253,10 +261,7 @@ def merge_duplicate_tables(
             table.append_constraint(
                 ForeignKeyConstraint(
                     constraint.column_keys,
-                    [
-                        target.c[foreign_key.column.name]
-                        for foreign_key in constraint.elements
-                    ],
+                    [target.c[fk.column.name] for fk in constraint.elements],
                     name=constraint.name,
                     onupdate=constraint.onupdate,
                     ondelete=constraint.ondelete,
@@ -264,7 +269,6 @@ def merge_duplicate_tables(
                     initially=constraint.initially,
                     match=constraint.match,
                     comment=constraint.comment,
-                    info=constraint.info,
                     **constraint.dialect_kwargs,
                 )
             )

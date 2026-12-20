@@ -7,11 +7,10 @@ from contextlib import ExitStack
 from importlib.metadata import entry_points, version
 from typing import Any, TextIO
 
-from sqlalchemy import inspect, text
-from sqlalchemy.engine import Engine, create_engine
+from sqlalchemy.engine import create_engine
 from sqlalchemy.schema import MetaData
 
-from .utils import merge_duplicate_tables
+from .utils import get_table_schemas, merge_duplicate_tables
 
 try:
     import citext
@@ -49,34 +48,6 @@ def _parse_engine_args(arg_list: list[str]) -> dict[str, Any]:
         result[key] = value
 
     return result
-
-
-def _get_table_schemas(engine: Engine, metadata: MetaData) -> dict[str, str]:
-    """Return the schema of each table that was reflected without one, by its name."""
-    if engine.dialect.name == "postgresql":
-        # A name without a schema refers to the first table by that name on the search
-        # path, which can have more schemas than the default one
-        with engine.connect() as connection:
-            result = connection.execute(
-                text(
-                    "SELECT c.relname, n.nspname "
-                    "FROM pg_catalog.pg_class c "
-                    "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
-                    "WHERE pg_catalog.pg_table_is_visible(c.oid) "
-                    "AND n.nspname = ANY (pg_catalog.current_schemas(false))"
-                )
-            )
-            return {name: schema for name, schema in result}
-
-    default_schema = inspect(engine).default_schema_name
-    if default_schema is None:
-        return {}
-
-    return {
-        table.name: default_schema
-        for table in metadata.tables.values()
-        if table.schema is None
-    }
 
 
 def main() -> None:
@@ -168,7 +139,7 @@ def main() -> None:
 
     # A foreign key from another schema can add its target to the metadata a second
     # time, with or without its schema
-    merge_duplicate_tables(metadata, _get_table_schemas(engine, metadata), schemas)
+    merge_duplicate_tables(metadata, get_table_schemas(engine, metadata), schemas)
 
     # Open the target file (if given)
     with ExitStack() as stack:
