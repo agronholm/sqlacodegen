@@ -22,6 +22,8 @@ def engine(request: FixtureRequest) -> Engine:
         return create_engine("postgresql+psycopg:///testdb")
     elif dialect == "mysql":
         return create_engine("mysql+mysqlconnector://testdb")
+    elif dialect == "mssql":
+        return create_engine("mssql+pymssql://testdb")
     else:
         return create_engine("sqlite:///:memory:")
 

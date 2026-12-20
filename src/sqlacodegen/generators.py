@@ -61,6 +61,7 @@ from .utils import (
     get_compiled_expression,
     get_constraint_sort_key,
     get_stdlib_module_names,
+    is_assumed_autoincrement,
     qualified_table_name,
     render_callable,
     uses_default_name,
@@ -492,6 +493,8 @@ class TablesGenerator(CodeGenerator):
             kwargs["primary_key"] = True
         if is_autoincrement and is_primary:
             kwargs["autoincrement"] = True
+        elif column.autoincrement is False and is_assumed_autoincrement(column):
+            kwargs["autoincrement"] = False
         if not column.nullable and not column.primary_key:
             kwargs["nullable"] = False
         if column.nullable and is_part_of_composite_pk:
