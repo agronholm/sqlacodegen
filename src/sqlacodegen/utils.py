@@ -198,6 +198,72 @@ def qualified_table_name(table: Table) -> str:
         return str(table.name)
 
 
+def merge_duplicate_tables(
+    metadata: MetaData, default_schema: str, *, keep_schema: bool
+) -> None:
+    """
+    Merge the tables that were reflected both with and without the default schema.
+
+    A foreign key from another schema can add a table of the default schema to the
+    metadata a second time. PostgreSQL leaves out the schema of a foreign key's target
+    if that schema is on the search path, even if the default schema was reflected by
+    name. Other databases, such as MySQL, name that schema even if the default schema
+    was reflected without one.
+
+    Of each such pair, the table with the schema is kept if ``keep_schema`` is true,
+    and the one without it otherwise. The other table is removed, and the foreign keys
+    that referred to it are pointed at the table that was kept.
+
+    Only the default schema is handled, not the other schemas on a PostgreSQL search
+    path.
+
+    """
+    duplicates: dict[Table, Table] = {}
+    for unqualified in metadata.tables.values():
+        qualified = metadata.tables.get(f"{default_schema}.{unqualified.name}")
+        if unqualified.schema is None and qualified is not None:
+            if keep_schema:
+                duplicates[unqualified] = qualified
+            else:
+                duplicates[qualified] = unqualified
+
+    for table in metadata.tables.values():
+        if table in duplicates:
+            continue
+
+        for constraint in table.foreign_key_constraints:
+            target = duplicates.get(constraint.referred_table)
+            if target is None:
+                continue
+
+            table.constraints.remove(constraint)
+            for foreign_key in constraint.elements:
+                table.foreign_keys.remove(foreign_key)
+                foreign_key.parent.foreign_keys.remove(foreign_key)
+
+            table.append_constraint(
+                ForeignKeyConstraint(
+                    constraint.column_keys,
+                    [
+                        target.c[foreign_key.column.name]
+                        for foreign_key in constraint.elements
+                    ],
+                    name=constraint.name,
+                    onupdate=constraint.onupdate,
+                    ondelete=constraint.ondelete,
+                    deferrable=constraint.deferrable,
+                    initially=constraint.initially,
+                    match=constraint.match,
+                    comment=constraint.comment,
+                    info=constraint.info,
+                    **constraint.dialect_kwargs,
+                )
+            )
+
+    for table in duplicates:
+        metadata.remove(table)
+
+
 def decode_postgresql_sequence(clause: TextClause) -> tuple[str | None, str | None]:
     match = _re_postgresql_nextval_sequence.match(clause.text)
     if not match:

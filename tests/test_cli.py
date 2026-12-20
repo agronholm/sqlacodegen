@@ -205,7 +205,8 @@ metadata = MetaData()
 t_foo = Table(
     'foo', metadata,
     Column('id', Integer, primary_key=True),
-    Column('name', Text, nullable=False)
+    Column('name', Text, nullable=False),
+    schema='main'
 )
 """
     )

@@ -22,6 +22,7 @@ from sqlalchemy.sql.expression import text
 from sqlalchemy.types import ARRAY, INTEGER, VARCHAR, Text
 
 from sqlacodegen.generators import CodeGenerator, DeclarativeGenerator
+from sqlacodegen.utils import merge_duplicate_tables
 
 from .conftest import validate_code
 
@@ -3711,5 +3712,264 @@ t_user_roles = Table(
     Column('role_id', ForeignKey('alpha.roles.id'), primary_key=True),
     schema='alpha'
 )
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_default_schema_duplicate_tables_merged(generator: CodeGenerator) -> None:
+    # What PostgreSQL reflects for "--schemas public,shop": the foreign key from the
+    # "shop" schema adds its target, and that target's own target, without a schema
+    Table(
+        "region",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        schema="public",
+    )
+    Table(
+        "account",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("region_id", INTEGER),
+        ForeignKeyConstraint(["region_id"], ["public.region.id"]),
+        schema="public",
+    )
+    Table("region", generator.metadata, Column("id", INTEGER, primary_key=True))
+    Table(
+        "account",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("region_id", INTEGER),
+        ForeignKeyConstraint(["region_id"], ["region.id"]),
+    )
+    Table(
+        "item",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("owner_id", INTEGER),
+        ForeignKeyConstraint(
+            ["owner_id"], ["account.id"], name="fk_owner", onupdate="CASCADE"
+        ),
+        schema="shop",
+    )
+    merge_duplicate_tables(generator.metadata, "public", keep_schema=True)
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Region(Base):
+    __tablename__ = 'region'
+    __table_args__ = {'schema': 'public'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    account: Mapped[list['Account']] = relationship('Account', back_populates='region')
+
+
+class Account(Base):
+    __tablename__ = 'account'
+    __table_args__ = {'schema': 'public'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    region_id: Mapped[Optional[int]] = mapped_column(ForeignKey('public.region.id'))
+
+    region: Mapped[Optional['Region']] = relationship('Region', \
+back_populates='account')
+    item: Mapped[list['Item']] = relationship('Item', back_populates='owner')
+
+
+class Item(Base):
+    __tablename__ = 'item'
+    __table_args__ = (
+        ForeignKeyConstraint(['owner_id'], ['public.account.id'], onupdate='CASCADE', \
+name='fk_owner'),
+        {'schema': 'shop'}
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[Optional[int]] = mapped_column(Integer)
+
+    owner: Mapped[Optional['Account']] = relationship('Account', back_populates='item')
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_default_schema_table_without_duplicate_kept(generator: CodeGenerator) -> None:
+    # What PostgreSQL reflects for "--schemas shop": the default schema was not
+    # reflected by name, so the foreign key's target has no duplicate to merge with
+    Table("account", generator.metadata, Column("id", INTEGER, primary_key=True))
+    Table(
+        "item",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("owner_id", INTEGER),
+        ForeignKeyConstraint(["owner_id"], ["account.id"]),
+        schema="shop",
+    )
+    merge_duplicate_tables(generator.metadata, "public", keep_schema=False)
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import ForeignKey, Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Account(Base):
+    __tablename__ = 'account'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    item: Mapped[list['Item']] = relationship('Item', back_populates='owner')
+
+
+class Item(Base):
+    __tablename__ = 'item'
+    __table_args__ = {'schema': 'shop'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey('account.id'))
+
+    owner: Mapped[Optional['Account']] = relationship('Account', back_populates='item')
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["mysql"], indirect=["engine"])
+def test_default_schema_named_in_foreign_key_kept(generator: CodeGenerator) -> None:
+    # What MySQL reflects for "--schemas main_db,shop": the foreign key names the
+    # schema of its target, so no table is in the metadata twice
+    Table(
+        "account",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        schema="main_db",
+    )
+    Table(
+        "item",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("owner_id", INTEGER),
+        ForeignKeyConstraint(["owner_id"], ["main_db.account.id"]),
+        schema="shop",
+    )
+    merge_duplicate_tables(generator.metadata, "main_db", keep_schema=True)
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import ForeignKey, Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Account(Base):
+    __tablename__ = 'account'
+    __table_args__ = {'schema': 'main_db'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    item: Mapped[list['Item']] = relationship('Item', back_populates='owner')
+
+
+class Item(Base):
+    __tablename__ = 'item'
+    __table_args__ = {'schema': 'shop'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey('main_db.account.id'))
+
+    owner: Mapped[Optional['Account']] = relationship('Account', back_populates='item')
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["mysql"], indirect=["engine"])
+def test_default_schema_duplicate_tables_merged_unqualified(
+    generator: CodeGenerator,
+) -> None:
+    # What MySQL reflects with no "--schemas": the foreign key from the "shop" schema
+    # names the default schema, which adds its target a second time
+    Table("account", generator.metadata, Column("id", INTEGER, primary_key=True))
+    Table(
+        "region",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("item_id", INTEGER),
+        ForeignKeyConstraint(["item_id"], ["shop.item.id"]),
+    )
+    Table(
+        "item",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("owner_id", INTEGER),
+        ForeignKeyConstraint(["owner_id"], ["main_db.account.id"]),
+        schema="shop",
+    )
+    Table(
+        "account",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        schema="main_db",
+    )
+    merge_duplicate_tables(generator.metadata, "main_db", keep_schema=False)
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import ForeignKey, Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Account(Base):
+    __tablename__ = 'account'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    item: Mapped[list['Item']] = relationship('Item', back_populates='owner')
+
+
+class Item(Base):
+    __tablename__ = 'item'
+    __table_args__ = {'schema': 'shop'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey('account.id'))
+
+    owner: Mapped[Optional['Account']] = relationship('Account', back_populates='item')
+    region: Mapped[list['Region']] = relationship('Region', back_populates='item')
+
+
+class Region(Base):
+    __tablename__ = 'region'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    item_id: Mapped[Optional[int]] = mapped_column(ForeignKey('shop.item.id'))
+
+    item: Mapped[Optional['Item']] = relationship('Item', back_populates='region')
         """,
     )
