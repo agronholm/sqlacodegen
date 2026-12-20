@@ -12,9 +12,9 @@ Version history
   ``'all, delete'``
   (`#387 <https://github.com/agronholm/sqlacodegen/issues/387>`_; PR by @draarivpatel-ui,
   revised by @sheinbergon)
-- Fixed inserts failing on SQL Server with models generated for a table whose integer
-  primary key is not an ``IDENTITY`` column, by rendering ``autoincrement=False`` for
-  such columns
+- Fixed integer primary keys that the database reports as not autoincrementing being
+  rendered without ``autoincrement=False``. SQLAlchemy then assumed that they
+  autoincrement, which made inserts with an explicit key fail on SQL Server
   (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
 
 **5.0.0**

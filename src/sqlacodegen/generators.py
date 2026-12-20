@@ -131,9 +131,6 @@ class TablesGenerator(CodeGenerator):
         "keep_dialect_types",
     }
     stdlib_module_names: ClassVar[set[str]] = get_stdlib_module_names()
-    # Dialects that need autoincrement=False on a key that doesn't autoincrement
-    # (SQL Server fails inserts that set a key it takes for IDENTITY)
-    strict_autoincrement_dialects: ClassVar[set[str]] = {"mssql"}
 
     def __init__(
         self,
@@ -496,11 +493,7 @@ class TablesGenerator(CodeGenerator):
             kwargs["primary_key"] = True
         if is_autoincrement and is_primary:
             kwargs["autoincrement"] = True
-        elif (
-            column.autoincrement is False
-            and self.bind.dialect.name in self.strict_autoincrement_dialects
-            and is_assumed_autoincrement(column)
-        ):
+        elif column.autoincrement is False and is_assumed_autoincrement(column):
             kwargs["autoincrement"] = False
         if not column.nullable and not column.primary_key:
             kwargs["nullable"] = False
