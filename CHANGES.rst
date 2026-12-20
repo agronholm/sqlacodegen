@@ -18,8 +18,8 @@ Version history
   Server. On PostgreSQL, a key assigned by a trigger is no longer fetched after an
   insert unless ``server_default=FetchedValue()`` is added to its column by hand
   (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
-- Fixed tables of the default schema being generated twice when a table in another
-  schema has a foreign key to them, such as with ``--schemas public,shop`` on
+- Fixed tables being generated twice, with and without their schema, when a table in
+  another schema has a foreign key to them, such as with ``--schemas public,shop`` on
   PostgreSQL. Such a table is now generated once, with its schema if that schema is
   listed in ``--schemas`` and without it otherwise
   (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_; PR by

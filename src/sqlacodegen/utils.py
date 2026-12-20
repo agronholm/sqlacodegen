@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, Literal, cast
 
 from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint
@@ -199,33 +199,42 @@ def qualified_table_name(table: Table) -> str:
 
 
 def merge_duplicate_tables(
-    metadata: MetaData, default_schema: str, *, keep_schema: bool
+    metadata: MetaData,
+    table_schemas: Mapping[str, str],
+    named_schemas: Collection[str | None],
 ) -> None:
     """
-    Merge the tables that were reflected both with and without the default schema.
+    Merge the tables that were reflected both with and without their schema.
 
-    A foreign key from another schema can add a table of the default schema to the
-    metadata a second time. PostgreSQL leaves out the schema of a foreign key's target
-    if that schema is on the search path, even if the default schema was reflected by
-    name. Other databases, such as MySQL, name that schema even if the default schema
-    was reflected without one.
+    A foreign key from another schema can add its target to the metadata a second
+    time. PostgreSQL leaves out the schema of a foreign key's target if that table is
+    visible on the search path, even if its schema was reflected by name. Other
+    databases, such as MySQL, name that schema even if the default schema was reflected
+    without one.
 
-    Of each such pair, the table with the schema is kept if ``keep_schema`` is true,
-    and the one without it otherwise. The other table is removed, and the foreign keys
-    that referred to it are pointed at the table that was kept.
+    Of each such pair, the table with the schema is kept if that schema was reflected
+    by name, and the one without it otherwise. The other table is removed, and the
+    foreign keys that referred to it are pointed at the table that was kept.
 
-    Only the default schema is handled, not the other schemas on a PostgreSQL search
-    path.
+    :param table_schemas: the schema of each table that was reflected without one, by
+        the name of the table
+    :param named_schemas: the schemas that were reflected by name
 
     """
     duplicates: dict[Table, Table] = {}
     for unqualified in metadata.tables.values():
-        qualified = metadata.tables.get(f"{default_schema}.{unqualified.name}")
-        if unqualified.schema is None and qualified is not None:
-            if keep_schema:
-                duplicates[unqualified] = qualified
-            else:
-                duplicates[qualified] = unqualified
+        schema = table_schemas.get(unqualified.name)
+        if unqualified.schema is not None or schema is None:
+            continue
+
+        qualified = metadata.tables.get(f"{schema}.{unqualified.name}")
+        if qualified is None:
+            continue
+
+        if schema in named_schemas:
+            duplicates[unqualified] = qualified
+        else:
+            duplicates[qualified] = unqualified
 
     for table in metadata.tables.values():
         if table in duplicates:

@@ -3752,7 +3752,11 @@ def test_default_schema_duplicate_tables_merged(generator: CodeGenerator) -> Non
         ),
         schema="shop",
     )
-    merge_duplicate_tables(generator.metadata, "public", keep_schema=True)
+    merge_duplicate_tables(
+        generator.metadata,
+        {"account": "public", "region": "public"},
+        ["public", "shop"],
+    )
 
     validate_code(
         generator.generate(),
@@ -3816,7 +3820,7 @@ def test_default_schema_table_without_duplicate_kept(generator: CodeGenerator) -
         ForeignKeyConstraint(["owner_id"], ["account.id"]),
         schema="shop",
     )
-    merge_duplicate_tables(generator.metadata, "public", keep_schema=False)
+    merge_duplicate_tables(generator.metadata, {"account": "public"}, ["shop"])
 
     validate_code(
         generator.generate(),
@@ -3868,7 +3872,7 @@ def test_default_schema_named_in_foreign_key_kept(generator: CodeGenerator) -> N
         ForeignKeyConstraint(["owner_id"], ["main_db.account.id"]),
         schema="shop",
     )
-    merge_duplicate_tables(generator.metadata, "main_db", keep_schema=True)
+    merge_duplicate_tables(generator.metadata, {}, ["main_db", "shop"])
 
     validate_code(
         generator.generate(),
@@ -3931,7 +3935,9 @@ def test_default_schema_duplicate_tables_merged_unqualified(
         Column("id", INTEGER, primary_key=True),
         schema="main_db",
     )
-    merge_duplicate_tables(generator.metadata, "main_db", keep_schema=False)
+    merge_duplicate_tables(
+        generator.metadata, {"account": "main_db", "region": "main_db"}, [None]
+    )
 
     validate_code(
         generator.generate(),
@@ -3971,5 +3977,148 @@ class Region(Base):
     item_id: Mapped[Optional[int]] = mapped_column(ForeignKey('shop.item.id'))
 
     item: Mapped[Optional['Item']] = relationship('Item', back_populates='region')
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_search_path_duplicate_tables_merged(generator: CodeGenerator) -> None:
+    # What PostgreSQL reflects for "--schemas app,public" with both of them on the
+    # search path: a foreign key from either schema to the other leaves out the schema
+    Table(
+        "account",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        schema="public",
+    )
+    Table(
+        "item",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("owner_id", INTEGER),
+        ForeignKeyConstraint(["owner_id"], ["account.id"]),
+        schema="app",
+    )
+    Table(
+        "review",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("item_id", INTEGER),
+        ForeignKeyConstraint(["item_id"], ["item.id"]),
+        schema="public",
+    )
+    Table("account", generator.metadata, Column("id", INTEGER, primary_key=True))
+    Table(
+        "item",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("owner_id", INTEGER),
+        ForeignKeyConstraint(["owner_id"], ["account.id"]),
+    )
+    merge_duplicate_tables(
+        generator.metadata, {"account": "public", "item": "app"}, ["app", "public"]
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import ForeignKey, Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Account(Base):
+    __tablename__ = 'account'
+    __table_args__ = {'schema': 'public'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    item: Mapped[list['Item']] = relationship('Item', back_populates='owner')
+
+
+class Item(Base):
+    __tablename__ = 'item'
+    __table_args__ = {'schema': 'app'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey('public.account.id'))
+
+    owner: Mapped[Optional['Account']] = relationship('Account', back_populates='item')
+    review: Mapped[list['Review']] = relationship('Review', back_populates='item')
+
+
+class Review(Base):
+    __tablename__ = 'review'
+    __table_args__ = {'schema': 'public'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    item_id: Mapped[Optional[int]] = mapped_column(ForeignKey('app.item.id'))
+
+    item: Mapped[Optional['Item']] = relationship('Item', back_populates='review')
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_search_path_same_name_in_other_schema_kept(generator: CodeGenerator) -> None:
+    # What PostgreSQL reflects for "--schemas public" with the "app" schema before it
+    # on the search path: the foreign key refers to the "account" table of the "app"
+    # schema, which is another table than the one in the "public" schema
+    Table(
+        "account",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        schema="public",
+    )
+    Table(
+        "item",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("owner_id", INTEGER),
+        ForeignKeyConstraint(["owner_id"], ["account.id"]),
+        schema="public",
+    )
+    Table("account", generator.metadata, Column("id", INTEGER, primary_key=True))
+    merge_duplicate_tables(generator.metadata, {"account": "app"}, ["public"])
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import ForeignKey, Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Account(Base):
+    __tablename__ = 'account'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    item: Mapped[list['Item']] = relationship('Item', back_populates='owner')
+
+
+class Account_(Base):
+    __tablename__ = 'account'
+    __table_args__ = {'schema': 'public'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class Item(Base):
+    __tablename__ = 'item'
+    __table_args__ = {'schema': 'public'}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey('account.id'))
+
+    owner: Mapped[Optional['Account']] = relationship('Account', back_populates='item')
         """,
     )
