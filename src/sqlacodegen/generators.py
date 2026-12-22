@@ -907,6 +907,7 @@ class TablesGenerator(CodeGenerator):
         for enum_class_name, values in sorted(self.enum_values.items()):
             # Create enum members with valid Python identifiers
             members = []
+            used_names: set[str] = set()
             for value in values:
                 # Unescape SQL escape sequences (e.g., \' -> ')
                 # The value from the CHECK constraint has SQL escaping
@@ -920,6 +921,15 @@ class TablesGenerator(CodeGenerator):
                     member_name = "_" + member_name
                 elif iskeyword(member_name):
                     member_name += "_"
+
+                # Different values can map to the same name ("active" and "Active")
+                base_name = member_name
+                counter = 2
+                while member_name in used_names:
+                    member_name = f"{base_name}_{counter}"
+                    counter += 1
+
+                used_names.add(member_name)
                 #
                 # # Re-escape for Python string literal
                 # python_escaped = unescaped_value.replace("\\", "\\\\").replace(

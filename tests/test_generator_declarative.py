@@ -3144,6 +3144,54 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
     )
 
 
+def test_enum_member_name_collision(generator: CodeGenerator) -> None:
+    Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum(
+                "active",
+                "Active",
+                "active_2",
+                "in-progress",
+                "in progress",
+                name="status_enum",
+            ),
+            nullable=False,
+        ),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class StatusEnum(str, enum.Enum):
+            ACTIVE = 'active'
+            ACTIVE_2 = 'Active'
+            ACTIVE_2_2 = 'active_2'
+            IN_PROGRESS = 'in-progress'
+            IN_PROGRESS_2 = 'in progress'
+
+
+        class Users(Base):
+            __tablename__ = 'users'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[StatusEnum] = mapped_column(Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum'), nullable=False)
+        """,
+    )
+
+
 def test_synthetic_enum_nosyntheticenums_option(generator: CodeGenerator) -> None:
     Table(
         "users",

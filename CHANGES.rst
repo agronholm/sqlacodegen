@@ -18,6 +18,9 @@ Version history
   Server. On PostgreSQL, a key assigned by a trigger is no longer fetched after an
   insert unless ``server_default=FetchedValue()`` is added to its column by hand
   (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
+- Fixed enum values that map to the same Python name, such as ``'active'`` and
+  ``'Active'``, being rendered as duplicate members, which made the generated module fail
+  with ``TypeError`` on import (PR by @draarivpatel-ui)
 
 **5.0.0**
 
