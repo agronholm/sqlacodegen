@@ -15,6 +15,7 @@ from keyword import iskeyword
 from pprint import pformat
 from textwrap import indent
 from typing import Any, ClassVar, Literal, cast
+from unicodedata import normalize
 
 import inflect
 import sqlalchemy
@@ -71,6 +72,8 @@ _re_boolean_check_constraint = re.compile(r"(?:.*?\.)?(.*?) IN \(0, 1\)")
 _re_column_name = re.compile(r'(?:(["`]?).*\1\.)?(["`]?)(.*)\2')
 _re_enum_check_constraint = re.compile(r"(?:.*?\.)?(.*?) IN \((.+)\)")
 _re_enum_item = re.compile(r"'(.*?)(?<!\\)'")
+# Names that Python enums reject
+_re_reserved_enum_member = re.compile(r"mro$|_[^_](.*[^_])?_$")
 _re_invalid_identifier = re.compile(r"(?u)\W")
 
 
@@ -896,6 +899,35 @@ class TablesGenerator(CodeGenerator):
         self.enum_values[enum_class_name] = values
         return enum_class_name
 
+    def _enum_member_name(self, value: str, used_names: set[str]) -> str:
+        """
+        Convert an enum value to a valid member name that is not in ``used_names``.
+
+        Invalid characters become underscores. If that name is taken, they become as many
+        underscores as needed, or the underscores go to the end if that has no effect.
+        """
+        # Python treats compatible characters in names, such as "ﬁ" and "fi", as the same
+        value = normalize("NFKC", value)
+        for width in count(1):
+            name = _re_invalid_identifier.sub("_" * width, value) or "EMPTY"
+            if name[0].isdigit():
+                name = "_" + name
+
+            # Python enums don't treat names like __x as members
+            name = re.sub("^__+(?=[^_])", "_", name)
+            if width == 1:
+                shortest_name = name
+            elif name == shortest_name:
+                name += "_" * (width - 1)
+
+            if iskeyword(name) or _re_reserved_enum_member.match(name):
+                name += "_"
+
+            if name not in used_names:
+                return name
+
+        raise AssertionError("unreachable")
+
     def render_enum_classes(self) -> str:
         """Render Python enum class definitions."""
         if not self.enum_values:
@@ -913,22 +945,7 @@ class TablesGenerator(CodeGenerator):
                 # The value from the CHECK constraint has SQL escaping
                 unescaped_value = value.replace("\\'", "'").replace("\\\\", "\\")
 
-                # Create a valid identifier from the enum value
-                member_name = _re_invalid_identifier.sub("_", unescaped_value).upper()
-                if not member_name:
-                    member_name = "EMPTY"
-                elif member_name[0].isdigit():
-                    member_name = "_" + member_name
-                elif iskeyword(member_name):
-                    member_name += "_"
-
-                # Different values can map to the same name ("active" and "Active")
-                base_name = member_name
-                counter = 2
-                while member_name in used_names:
-                    member_name = f"{base_name}_{counter}"
-                    counter += 1
-
+                member_name = self._enum_member_name(unescaped_value, used_names)
                 used_names.add(member_name)
                 #
                 # # Re-escape for Python string literal

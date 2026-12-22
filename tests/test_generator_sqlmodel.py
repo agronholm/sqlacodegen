@@ -408,9 +408,9 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
             from sqlmodel import Field, SQLModel
 
             class AccountsStatus(str, enum.Enum):
-                ACTIVE = 'active'
-                INACTIVE = 'inactive'
-                PENDING = 'pending'
+                active = 'active'
+                inactive = 'inactive'
+                pending = 'pending'
 
 
             class Accounts(SQLModel, table=True):
@@ -446,8 +446,8 @@ def test_array_enum_named_with_schema(generator: CodeGenerator) -> None:
             from sqlmodel import Field, SQLModel
 
             class TagEnum(str, enum.Enum):
-                A = 'a'
-                B = 'b'
+                a = 'a'
+                b = 'b'
 
 
             class MyTable(SQLModel, table=True):

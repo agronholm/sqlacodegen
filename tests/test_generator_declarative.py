@@ -2924,9 +2924,9 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
 
 
         class StatusEnum(str, enum.Enum):
-            ACTIVE = 'active'
-            INACTIVE = 'inactive'
-            PENDING = 'pending'
+            active = 'active'
+            inactive = 'inactive'
+            pending = 'pending'
 
 
         class Accounts(Base):
@@ -2970,9 +2970,9 @@ def test_enum_unnamed(generator: CodeGenerator) -> None:
 
 
         class UsersStatus(str, enum.Enum):
-            ACTIVE = 'active'
-            INACTIVE = 'inactive'
-            PENDING = 'pending'
+            active = 'active'
+            inactive = 'inactive'
+            pending = 'pending'
 
 
         class Users(Base):
@@ -3022,8 +3022,8 @@ def test_enum_unnamed_reuse_same_values(generator: CodeGenerator) -> None:
 
 
         class ABC(str, enum.Enum):
-            ACTIVE = 'active'
-            INACTIVE = 'inactive'
+            active = 'active'
+            inactive = 'inactive'
 
 
         class A(Base):
@@ -3080,13 +3080,13 @@ def test_enum_unnamed_name_collision_different_values(generator: CodeGenerator) 
 
 
         class ABC(str, enum.Enum):
-            ACTIVE = 'active'
-            INACTIVE = 'inactive'
+            active = 'active'
+            inactive = 'inactive'
 
 
         class ABC1(str, enum.Enum):
-            PENDING = 'pending'
-            COMPLETE = 'complete'
+            pending = 'pending'
+            complete = 'complete'
 
 
         class A(Base):
@@ -3127,9 +3127,9 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
 
 
         class UsersStatus(str, enum.Enum):
-            ACTIVE = 'active'
-            INACTIVE = 'inactive'
-            PENDING = 'pending'
+            active = 'active'
+            inactive = 'inactive'
+            pending = 'pending'
 
 
         class Users(Base):
@@ -3144,7 +3144,7 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
     )
 
 
-def test_enum_member_name_collision(generator: CodeGenerator) -> None:
+def test_enum_member_names(generator: CodeGenerator) -> None:
     Table(
         "users",
         generator.metadata,
@@ -3154,9 +3154,13 @@ def test_enum_member_name_collision(generator: CodeGenerator) -> None:
             SAEnum(
                 "active",
                 "Active",
-                "active_2",
                 "in-progress",
                 "in progress",
+                "in.progress",
+                "1",
+                "-1",
+                "class",
+                "mro",
                 name="status_enum",
             ),
             nullable=False,
@@ -3176,11 +3180,15 @@ def test_enum_member_name_collision(generator: CodeGenerator) -> None:
 
 
         class StatusEnum(str, enum.Enum):
-            ACTIVE = 'active'
-            ACTIVE_2 = 'Active'
-            ACTIVE_2_2 = 'active_2'
-            IN_PROGRESS = 'in-progress'
-            IN_PROGRESS_2 = 'in progress'
+            active = 'active'
+            Active = 'Active'
+            in_progress = 'in-progress'
+            in__progress = 'in progress'
+            in___progress = 'in.progress'
+            _1 = '1'
+            _1__ = '-1'
+            class_ = 'class'
+            mro_ = 'mro'
 
 
         class Users(Base):
@@ -3257,15 +3265,15 @@ def test_synthetic_enum_shared_values(generator: CodeGenerator) -> None:
 
 
         class AccountsStatus(str, enum.Enum):
-            ACTIVE = 'active'
-            INACTIVE = 'inactive'
-            PENDING = 'pending'
+            active = 'active'
+            inactive = 'inactive'
+            pending = 'pending'
 
 
         class UsersStatus(str, enum.Enum):
-            ACTIVE = 'active'
-            INACTIVE = 'inactive'
-            PENDING = 'pending'
+            active = 'active'
+            inactive = 'inactive'
+            pending = 'pending'
 
 
         class Accounts(Base):
@@ -3315,9 +3323,9 @@ def test_array_enum_named(generator: CodeGenerator) -> None:
 
 
         class RoleEnum(str, enum.Enum):
-            ADMIN = 'admin'
-            USER = 'user'
-            MODERATOR = 'moderator'
+            admin = 'admin'
+            user = 'user'
+            moderator = 'moderator'
 
 
         class Users(Base):
@@ -3354,8 +3362,8 @@ def test_array_enum_unnamed(generator: CodeGenerator) -> None:
 
 
         class UsersRoles(str, enum.Enum):
-            ADMIN = 'admin'
-            USER = 'user'
+            admin = 'admin'
+            user = 'user'
 
 
         class Users(Base):
@@ -3392,8 +3400,8 @@ def test_array_enum_nullable(generator: CodeGenerator) -> None:
 
 
         class RoleEnum(str, enum.Enum):
-            ADMIN = 'admin'
-            USER = 'user'
+            admin = 'admin'
+            user = 'user'
 
 
         class Users(Base):
@@ -3430,8 +3438,8 @@ def test_array_enum_with_dimensions(generator: CodeGenerator) -> None:
 
 
         class TagEnum(str, enum.Enum):
-            A = 'a'
-            B = 'b'
+            a = 'a'
+            b = 'b'
 
 
         class Items(Base):
@@ -3508,8 +3516,8 @@ def test_array_enum_shared_with_regular_enum(generator: CodeGenerator) -> None:
 
 
         class RoleEnum(str, enum.Enum):
-            ADMIN = 'admin'
-            USER = 'user'
+            admin = 'admin'
+            user = 'user'
 
 
         class Users(Base):
@@ -3548,8 +3556,8 @@ def test_enum_named_with_schema(generator: CodeGenerator) -> None:
 
 
         class StatusEnum(str, enum.Enum):
-            ACTIVE = 'active'
-            INACTIVE = 'inactive'
+            active = 'active'
+            inactive = 'inactive'
 
 
         class MyTable(Base):
@@ -3588,8 +3596,8 @@ def test_array_enum_named_with_schema(generator: CodeGenerator) -> None:
 
 
         class TagEnum(str, enum.Enum):
-            A = 'a'
-            B = 'b'
+            a = 'a'
+            b = 'b'
 
 
         class MyTable(Base):

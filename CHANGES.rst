@@ -18,9 +18,10 @@ Version history
   Server. On PostgreSQL, a key assigned by a trigger is no longer fetched after an
   insert unless ``server_default=FetchedValue()`` is added to its column by hand
   (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
-- Fixed enum values that map to the same Python name, such as ``'active'`` and
-  ``'Active'``, being rendered as duplicate members, which made the generated module fail
-  with ``TypeError`` on import
+- **BACKWARD INCOMPATIBLE** Member names of generated enum classes now keep the case of the
+  database values (``active = 'active'`` instead of ``ACTIVE = 'active'``). Values that
+  differ only in case, or in characters that are not valid in names, no longer produce
+  duplicate members, which made the generated module fail with ``TypeError`` on import
   (`#502 <https://github.com/agronholm/sqlacodegen/pull/502>`_; PR by @draarivpatel-ui)
 
 **5.0.0**
