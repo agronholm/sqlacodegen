@@ -20,7 +20,8 @@ Version history
   (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
 - Fixed enum values that map to the same Python name, such as ``'active'`` and
   ``'Active'``, being rendered as duplicate members, which made the generated module fail
-  with ``TypeError`` on import (PR by @draarivpatel-ui)
+  with ``TypeError`` on import
+  (`#502 <https://github.com/agronholm/sqlacodegen/pull/502>`_; PR by @draarivpatel-ui)
 
 **5.0.0**
 
