@@ -18,6 +18,10 @@ Version history
   Server. On PostgreSQL, a key assigned by a trigger is no longer fetched after an
   insert unless ``server_default=FetchedValue()`` is added to its column by hand
   (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
+- Fixed Python enum classes ignoring the schema, which gave a column the values of a
+  column or enum type of the same name in another schema. Named enum types share a class
+  only if their values are equal
+  (`#503 <https://github.com/agronholm/sqlacodegen/issues/503>`_; PR by @M-Colley)
 
 **5.0.0**
 
