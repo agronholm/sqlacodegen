@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import re
 import sys
+import warnings
 from abc import ABCMeta, abstractmethod
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -182,6 +183,15 @@ class TablesGenerator(CodeGenerator):
 
             if "noindexes" in self.options:
                 table.indexes.clear()
+
+            # Reflected without columns or expressions (such as a MySQL functional
+            # index), an index can only be rendered as one that can't be created
+            for index in [index for index in table.indexes if not index.expressions]:
+                warnings.warn(
+                    f"Skipped index {index.name!r} on table {table.name!r}: "
+                    "no columns or expressions were reflected for it"
+                )
+                table.indexes.remove(index)
 
             if "noconstraints" in self.options:
                 table.constraints.clear()
