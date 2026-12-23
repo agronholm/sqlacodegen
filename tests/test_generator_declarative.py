@@ -3253,12 +3253,12 @@ def test_synthetic_enum_name_clashes_with_model(generator: CodeGenerator) -> Non
             pass
 
 
-        class OrdersStatus(str, enum.Enum):
+        class OrdersStatusEnum(str, enum.Enum):
             OPEN = 'open'
             CLOSED = 'closed'
 
 
-        class OrdersStatus_(Base):
+        class OrdersStatus(Base):
             __tablename__ = 'orders_status'
 
             id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -3273,10 +3273,10 @@ def test_synthetic_enum_name_clashes_with_model(generator: CodeGenerator) -> Non
             )
 
             id: Mapped[int] = mapped_column(Integer, primary_key=True)
-            status: Mapped[OrdersStatus] = mapped_column(Enum(OrdersStatus, values_callable=lambda cls: [member.value for member in cls]), nullable=False)
+            status: Mapped[OrdersStatusEnum] = mapped_column(Enum(OrdersStatusEnum, values_callable=lambda cls: [member.value for member in cls]), nullable=False)
             status_id: Mapped[int] = mapped_column(ForeignKey('orders_status.id'), nullable=False)
 
-            status_: Mapped['OrdersStatus_'] = relationship('OrdersStatus_', back_populates='orders')
+            status_: Mapped['OrdersStatus'] = relationship('OrdersStatus', back_populates='orders')
         """,
     )
 
