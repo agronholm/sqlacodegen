@@ -917,28 +917,23 @@ class TablesGenerator(CodeGenerator):
         self, value: str, used_names: set[str], keep_case: bool
     ) -> str:
         """Convert an enum value to a valid member name not in ``used_names``."""
-        for width in count(1):
-            name = _re_invalid_identifier.sub("_" * width, value) or "EMPTY"
-            if not keep_case:
-                name = name.upper()
+        name = _re_invalid_identifier.sub("_", value) or "EMPTY"
+        if not keep_case:
+            name = name.upper()
 
-            if name[0].isdigit():
-                name = "_" + name
+        if name[0].isdigit():
+            name = "_" + name
 
-            # Python enums don't treat names like __x as members
-            name = re.sub("^__+(?=[^_])", "_", name)
-            if width == 1:
-                shortest_name = name
-            elif name == shortest_name:
-                name += "_" * (width - 1)
+        # Python enums don't treat names like __x as members
+        name = re.sub("^__+(?=[^_])", "_", name)
+        while (
+            name in used_names
+            or iskeyword(name)
+            or _re_reserved_enum_member.match(name)
+        ):
+            name += "_"
 
-            if iskeyword(name) or _re_reserved_enum_member.match(name):
-                name += "_"
-
-            if name not in used_names:
-                return name
-
-        raise AssertionError("unreachable")
+        return name
 
     def render_enum_classes(self) -> str:
         """Render Python enum class definitions."""

@@ -3193,10 +3193,12 @@ def test_enum_member_names(generator: CodeGenerator) -> None:
                 "in-progress",
                 "in progress",
                 "in.progress",
+                "in___progress",
                 "1",
                 "-1",
                 "class",
                 "mro",
+                "__private",
                 name="status_enum",
             ),
             nullable=False,
@@ -3219,12 +3221,14 @@ def test_enum_member_names(generator: CodeGenerator) -> None:
             active = 'active'
             Active = 'Active'
             in_progress = 'in-progress'
-            in__progress = 'in progress'
-            in___progress = 'in.progress'
+            in_progress_ = 'in progress'
+            in_progress__ = 'in.progress'
+            in___progress = 'in___progress'
             _1 = '1'
             _1__ = '-1'
             class_ = 'class'
             mro_ = 'mro'
+            _private = '__private'
 
 
         class Users(Base):
@@ -3265,7 +3269,7 @@ def test_enum_member_names_upper_case(generator: CodeGenerator) -> None:
             INACTIVE = 'iNactive'
             ACTIVE = 'Active'
             IN_ACTIVE = 'in active'
-            IN__ACTIVE = 'in-active'
+            IN_ACTIVE_ = 'in-active'
 
 
         class Users(Base):
