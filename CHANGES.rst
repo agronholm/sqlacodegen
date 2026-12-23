@@ -49,7 +49,8 @@ Version history
   (``uuid``, ``datetime``, ``decimal``) shadowing that module, which made the generated
   declarative, dataclass and SQLModel models fail at import with ``AttributeError``; the
   attribute is now renamed
-  (`#331 <https://github.com/agronholm/sqlacodegen/issues/331>`_; PR by @jayhemnani9910)
+  (`#331 <https://github.com/agronholm/sqlacodegen/issues/331>`_; PR by @jayhemnani9910,
+  revised by @sheinbergon)
 
 **5.0.0**
 
