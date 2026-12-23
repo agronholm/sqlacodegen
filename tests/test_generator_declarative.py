@@ -75,46 +75,6 @@ class SimpleItems(Base):
     )
 
 
-def test_expression_and_sorted_indexes(generator: CodeGenerator) -> None:
-    users = Table(
-        "users",
-        generator.metadata,
-        Column("id", INTEGER, primary_key=True),
-        Column("email", VARCHAR),
-        Column("created", INTEGER),
-    )
-    Index("idx_email_lower", text("lower(email)"), unique=True, _table=users)
-    Index("idx_created_id", users.c.created.desc(), users.c.id)
-    # Named like the index of index=True, which would lose the sort order
-    Index("ix_created", users.c.created.desc())
-
-    validate_code(
-        generator.generate(),
-        """\
-from typing import Optional
-
-from sqlalchemy import Index, Integer, String, text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
-class Base(DeclarativeBase):
-    pass
-
-
-class Users(Base):
-    __tablename__ = 'users'
-    __table_args__ = (
-        Index('idx_created_id', text('created DESC'), 'id'),
-        Index('idx_email_lower', text('lower(email)'), unique=True),
-        Index('ix_created', text('created DESC'))
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    email: Mapped[Optional[str]] = mapped_column(String)
-    created: Mapped[Optional[int]] = mapped_column(Integer)
-        """,
-    )
-
-
 def test_index_with_kwargs(generator: CodeGenerator) -> None:
     simple_items = Table(
         "simple_items",

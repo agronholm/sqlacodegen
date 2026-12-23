@@ -153,18 +153,9 @@ def uses_default_name(constraint: Constraint | Index) -> bool:
 
 
 def is_single_column_index(index: Index) -> bool:
-    """
-    Check if the index can be rendered as ``index=True`` on its only column.
-
-    That requires the default name and a single plain column, as opposed to an SQL
-    expression (``lower(email)``) or a column with a sort order (``created DESC``).
-
-    """
-    return (
-        len(index.expressions) == 1
-        and isinstance(index.expressions[0], Column)
-        and uses_default_name(index)
-    )
+    """Tell if the index can be rendered as ``index=True`` on its only column."""
+    exprs = index.expressions
+    return len(exprs) == 1 and isinstance(exprs[0], Column) and uses_default_name(index)
 
 
 def is_assumed_autoincrement(column: Column[Any]) -> bool:
