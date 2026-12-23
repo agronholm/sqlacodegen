@@ -3716,15 +3716,22 @@ t_user_roles = Table(
 
 
 def test_enum_same_table_name_different_schemas(generator: CodeGenerator) -> None:
-    for schema, values in (("s1", "'a', 'b'"), ("s2", "'x', 'y'")):
-        Table(
-            "items",
-            generator.metadata,
-            Column("id", INTEGER, primary_key=True),
-            Column("status", VARCHAR, nullable=False),
-            CheckConstraint(f"status IN ({values})"),
-            schema=schema,
-        )
+    Table(
+        "items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("status", VARCHAR, nullable=False),
+        CheckConstraint("status IN ('a', 'b')"),
+        schema="s1",
+    )
+    Table(
+        "items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("status", VARCHAR, nullable=False),
+        CheckConstraint("status IN ('x', 'y')"),
+        schema="s2",
+    )
 
     validate_code(
         generator.generate(),
@@ -3773,18 +3780,28 @@ def test_enum_same_table_name_different_schemas(generator: CodeGenerator) -> Non
 
 
 def test_enum_same_name_different_schemas(generator: CodeGenerator) -> None:
-    for schema, values in (("s1", ("a", "b")), ("s2", ("x", "y"))):
-        Table(
-            f"{schema}_items",
-            generator.metadata,
-            Column("id", INTEGER, primary_key=True),
-            Column(
-                "status",
-                SAEnum(*values, name="status", schema=schema),
-                nullable=False,
-            ),
-            schema=schema,
-        )
+    Table(
+        "s1_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum("a", "b", name="status", schema="s1"),
+            nullable=False,
+        ),
+        schema="s1",
+    )
+    Table(
+        "s2_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum("x", "y", name="status", schema="s2"),
+            nullable=False,
+        ),
+        schema="s2",
+    )
 
     validate_code(
         generator.generate(),
