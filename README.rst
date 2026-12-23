@@ -134,7 +134,8 @@ values must be delimited by commas, e.g. ``--options noconstraints,nobidi``):
 
 * ``sqlmodels``
 
-  * all the options from ``declarative``
+  * all the options from ``declarative``. Joined table inheritance is never generated,
+    because SQLModel does not support it, so ``nojoined`` is always in effect
   * ``nolinktables``: don't render many-to-many association tables as link model
     classes (``Relationship(link_model=...)``); render them as plain ``Table`` objects
     referenced via ``secondary`` instead

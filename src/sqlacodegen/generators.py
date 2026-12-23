@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import re
 import sys
+import warnings
 from abc import ABCMeta, abstractmethod
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -61,6 +62,8 @@ from .utils import (
     get_compiled_expression,
     get_constraint_sort_key,
     get_stdlib_module_names,
+    is_assumed_autoincrement,
+    is_single_column_index,
     qualified_table_name,
     render_callable,
     uses_default_name,
@@ -70,6 +73,8 @@ _re_boolean_check_constraint = re.compile(r"(?:.*?\.)?(.*?) IN \(0, 1\)")
 _re_column_name = re.compile(r'(?:(["`]?).*\1\.)?(["`]?)(.*)\2')
 _re_enum_check_constraint = re.compile(r"(?:.*?\.)?(.*?) IN \((.+)\)")
 _re_enum_item = re.compile(r"'(.*?)(?<!\\)'")
+# Names that Python enums reject
+_re_reserved_enum_member = re.compile(r"mro$|_[^_](.*[^_])?_$")
 _re_invalid_identifier = re.compile(r"(?u)\W")
 
 
@@ -151,7 +156,7 @@ class TablesGenerator(CodeGenerator):
         # Keep dialect-specific types instead of adapting to generic SQLAlchemy types
         self.keep_dialect_types: bool = "keep_dialect_types" in self.options
 
-        # Track Python enum classes: maps (table_name, column_name) -> enum_class_name
+        # Python enum classes: maps (qualified table name, column name) -> class name
         self.enum_classes: dict[tuple[str, str], str] = {}
         # Track enum values: maps enum_class_name -> list of values
         self.enum_values: dict[str, list[str]] = {}
@@ -180,6 +185,15 @@ class TablesGenerator(CodeGenerator):
 
             if "noindexes" in self.options:
                 table.indexes.clear()
+
+            # Reflected without columns or expressions (such as a MySQL functional
+            # index), an index can only be rendered as one that can't be created
+            for index in [index for index in table.indexes if not index.expressions]:
+                warnings.warn(
+                    f"Skipped index {index.name!r} on table {table.name!r}: "
+                    "no columns or expressions were reflected for it"
+                )
+                table.indexes.remove(index)
 
             if "noconstraints" in self.options:
                 table.constraints.clear()
@@ -265,8 +279,10 @@ class TablesGenerator(CodeGenerator):
 
     def collect_imports_for_constraint(self, constraint: Constraint | Index) -> None:
         if isinstance(constraint, Index):
-            if len(constraint.columns) > 1 or not uses_default_name(constraint):
+            if not is_single_column_index(constraint):
                 self.add_literal_import("sqlalchemy", "Index")
+            if any(not isinstance(expr, Column) for expr in constraint.expressions):
+                self.add_literal_import("sqlalchemy", "text")
         elif isinstance(constraint, PrimaryKeyConstraint):
             if not uses_default_name(constraint):
                 self.add_literal_import("sqlalchemy", "PrimaryKeyConstraint")
@@ -400,7 +416,7 @@ class TablesGenerator(CodeGenerator):
 
         for index in sorted(table.indexes, key=lambda i: cast(str, i.name)):
             # One-column indexes should be rendered as index=True on columns
-            if len(index.columns) > 1 or not uses_default_name(index):
+            if not is_single_column_index(index):
                 args.append(self.render_index(index))
 
         if table.schema:
@@ -417,7 +433,17 @@ class TablesGenerator(CodeGenerator):
         return render_callable("Table", *args, kwargs=kwargs, indentation="    ")
 
     def render_index(self, index: Index) -> str:
-        extra_args = [repr(col.name) for col in index.columns]
+        # Plain columns by name; SQL expressions (lower(email)) and sorted columns
+        # (created DESC) as text(), without the table name an index can't refer to
+        extra_args = [
+            repr(expr.name)
+            if isinstance(expr, Column)
+            else render_callable(
+                "text",
+                repr(str(expr.compile(compile_kwargs={"include_table": False}))),
+            )
+            for expr in cast(list[Any], index.expressions)
+        ]
         kwargs = {
             key: repr(value) if isinstance(value, str) else value
             for key, value in sorted(index.kwargs.items(), key=lambda item: item[0])
@@ -452,7 +478,7 @@ class TablesGenerator(CodeGenerator):
             for c in column.table.constraints
         )
         is_unique = is_unique or any(
-            i.unique and set(i.columns) == {column} and uses_default_name(i)
+            i.unique and set(i.columns) == {column} and is_single_column_index(i)
             for i in column.table.indexes
         )
         is_primary = (
@@ -468,7 +494,7 @@ class TablesGenerator(CodeGenerator):
             isinstance(column.autoincrement, bool) and column.autoincrement
         )
         has_index = any(
-            set(i.columns) == {column} and uses_default_name(i)
+            set(i.columns) == {column} and is_single_column_index(i)
             for i in column.table.indexes
         )
 
@@ -492,6 +518,8 @@ class TablesGenerator(CodeGenerator):
             kwargs["primary_key"] = True
         if is_autoincrement and is_primary:
             kwargs["autoincrement"] = True
+        elif column.autoincrement is False and is_assumed_autoincrement(column):
+            kwargs["autoincrement"] = False
         if not column.nullable and not column.primary_key:
             kwargs["nullable"] = False
         if column.nullable and is_part_of_composite_pk:
@@ -644,7 +672,7 @@ class TablesGenerator(CodeGenerator):
         # Check if this is an enum column with a Python enum class
         if isinstance(column_type, Enum) and column is not None:
             if enum_class_name := self.enum_classes.get(
-                (column.table.name, column.name)
+                (qualified_table_name(column.table), column.name)
             ):
                 # Import SQLAlchemy Enum (will be handled in collect_imports)
                 self.add_import(Enum)
@@ -663,7 +691,7 @@ class TablesGenerator(CodeGenerator):
         # Check if this is an ARRAY column with an Enum item type mapped to a Python enum class
         if isinstance(column_type, ARRAY) and isinstance(column_type.item_type, Enum):
             if enum_class_name := self.enum_classes.get(
-                (column.table.name, column.name)
+                (qualified_table_name(column.table), column.name)
             ):
                 self.add_import(ARRAY)
                 self.add_import(Enum)
@@ -860,21 +888,13 @@ class TablesGenerator(CodeGenerator):
         """Convert a database enum name to a Python class name (PascalCase)."""
         return "".join(part.capitalize() for part in enum_name.split("_") if part)
 
-    def _create_enum_class(
-        self, table_name: str, column_name: str, values: list[str]
-    ) -> str:
+    def _create_enum_class(self, enum_name: str, values: list[str]) -> str:
         """
         Create a Python enum class name and register it.
 
         Returns the enum class name to use in generated code.
         """
-        # Generate enum class name from table and column names
-        # Convert to PascalCase: user_status -> UserStatus
-        base_name = "".join(
-            part.capitalize()
-            for part in table_name.split("_") + column_name.split("_")
-            if part
-        )
+        base_name = self._enum_name_to_class_name(enum_name)
 
         # Ensure uniqueness
         enum_class_name = base_name
@@ -893,6 +913,28 @@ class TablesGenerator(CodeGenerator):
         self.enum_values[enum_class_name] = values
         return enum_class_name
 
+    def _enum_member_name(
+        self, value: str, used_names: set[str], keep_case: bool
+    ) -> str:
+        """Convert an enum value to a valid member name not in ``used_names``."""
+        name = _re_invalid_identifier.sub("_", value) or "EMPTY"
+        if not keep_case:
+            name = name.upper()
+
+        if name[0].isdigit():
+            name = "_" + name
+
+        # Python enums don't treat names like __x as members
+        name = re.sub("^__+(?=[^_])", "_", name)
+        while (
+            name in used_names
+            or iskeyword(name)
+            or _re_reserved_enum_member.match(name)
+        ):
+            name += "_"
+
+        return name
+
     def render_enum_classes(self) -> str:
         """Render Python enum class definitions."""
         if not self.enum_values:
@@ -904,19 +946,18 @@ class TablesGenerator(CodeGenerator):
         for enum_class_name, values in sorted(self.enum_values.items()):
             # Create enum members with valid Python identifiers
             members = []
+            used_names: set[str] = set()
+            # Upper case names can't tell values apart that differ only in case
+            keep_case = len({value.upper() for value in values}) < len(set(values))
             for value in values:
                 # Unescape SQL escape sequences (e.g., \' -> ')
                 # The value from the CHECK constraint has SQL escaping
                 unescaped_value = value.replace("\\'", "'").replace("\\\\", "\\")
 
-                # Create a valid identifier from the enum value
-                member_name = _re_invalid_identifier.sub("_", unescaped_value).upper()
-                if not member_name:
-                    member_name = "EMPTY"
-                elif member_name[0].isdigit():
-                    member_name = "_" + member_name
-                elif iskeyword(member_name):
-                    member_name += "_"
+                member_name = self._enum_member_name(
+                    unescaped_value, used_names, keep_case
+                )
+                used_names.add(member_name)
                 #
                 # # Re-escape for Python string literal
                 # python_escaped = unescaped_value.replace("\\", "\\\\").replace(
@@ -934,29 +975,15 @@ class TablesGenerator(CodeGenerator):
     def fix_column_types(self, table: Table) -> None:
         """Adjust the reflected column types."""
 
+        table_name = qualified_table_name(table)
+
         def fix_enum_column(col_name: str, enum_type: Enum) -> None:
-            if (table.name, col_name) in self.enum_classes:
+            if (table_name, col_name) in self.enum_classes:
                 return
 
-            if enum_type.name:
-                existing_class = None
-                for cls in self.enum_classes.values():
-                    if cls == self._enum_name_to_class_name(enum_type.name):
-                        existing_class = cls
-                        break
-
-                if existing_class:
-                    enum_class_name = existing_class
-                else:
-                    enum_class_name = self._enum_name_to_class_name(enum_type.name)
-                    if enum_class_name not in self.enum_values:
-                        self.enum_values[enum_class_name] = list(enum_type.enums)
-            else:
-                enum_class_name = self._create_enum_class(
-                    table.name, col_name, list(enum_type.enums)
-                )
-
-            self.enum_classes[(table.name, col_name)] = enum_class_name
+            self.enum_classes[(table_name, col_name)] = self._create_enum_class(
+                enum_type.name or f"{table.name}_{col_name}", list(enum_type.enums)
+            )
 
         # Detect check constraints for boolean and enum columns
         for constraint in table.constraints.copy():
@@ -987,9 +1014,9 @@ class TablesGenerator(CodeGenerator):
                         options = _re_enum_item.findall(items)
                         # Create Python enum class
                         enum_class_name = self._create_enum_class(
-                            table.name, colname, options
+                            f"{table.name}_{colname}", options
                         )
-                        self.enum_classes[(table.name, colname)] = enum_class_name
+                        self.enum_classes[(table_name, colname)] = enum_class_name
                         # Convert to Enum type but KEEP the constraint
                         table.c[colname].type = Enum(*options, native_enum=False)
                         continue
@@ -1027,8 +1054,12 @@ class TablesGenerator(CodeGenerator):
                         column.server_default.arg
                     )
                     if seqname:
-                        # Add an explicit sequence
-                        if seqname != f"{column.table.name}_{column.name}_seq":
+                        # Add an explicit sequence, unless SQLAlchemy creates it as part
+                        # of a SERIAL primary key
+                        if (
+                            not column.primary_key
+                            or seqname != f"{column.table.name}_{column.name}_seq"
+                        ):
                             column.default = sqlalchemy.Sequence(seqname, schema=schema)
 
                         column.server_default = None
@@ -1682,7 +1713,7 @@ class DeclarativeGenerator(TablesGenerator):
 
         # Render indexes
         for index in sorted(table.indexes, key=lambda i: cast(str, i.name)):
-            if len(index.columns) > 1 or not uses_default_name(index):
+            if not is_single_column_index(index):
                 args.append(self.render_index(index))
 
         if table.schema:
@@ -1733,7 +1764,7 @@ class DeclarativeGenerator(TablesGenerator):
         def render_python_type(column_type: TypeEngine[Any]) -> str:
             # Check if this is an enum column with a Python enum class
             if isinstance(column_type, Enum):
-                table_name = column.table.name
+                table_name = qualified_table_name(column.table)
                 column_name = column.name
                 if (table_name, column_name) in self.enum_classes:
                     enum_class_name = self.enum_classes[(table_name, column_name)]
@@ -1869,6 +1900,28 @@ class DeclarativeGenerator(TablesGenerator):
         if relationship.backref:
             kwargs["back_populates"] = repr(relationship.backref.name)
 
+        # Mirror ON DELETE CASCADE on the parent side, instead of letting the ORM null
+        # the children's foreign keys (self-referential one-to-one is not handled)
+        constraint = relationship.constraint
+        if (
+            constraint is not None
+            and (constraint.ondelete or "").upper() == "CASCADE"
+            and (
+                relationship.type is RelationshipType.ONE_TO_MANY
+                or (
+                    relationship.type is RelationshipType.ONE_TO_ONE
+                    and constraint.table is not relationship.source.table
+                )
+            )
+        ):
+            # A child with a NOT NULL foreign key can't outlive its parent
+            if any(not column.nullable for column in constraint.columns):
+                kwargs["cascade"] = repr("all, delete-orphan")
+            else:
+                kwargs["cascade"] = repr("all, delete")
+
+            kwargs["passive_deletes"] = True
+
         return kwargs
 
 
@@ -1930,6 +1983,8 @@ class SQLModelGenerator(DeclarativeGenerator):
             base_class_name=base_class_name,
             explicit_foreign_keys=True,
         )
+        # SQLModel does not map a table class that inherits from another one
+        self.options.add("nojoined")
 
     @property
     def views_supported(self) -> bool:
@@ -2048,6 +2103,11 @@ class SQLModelGenerator(DeclarativeGenerator):
         if isinstance(relationship.association_table, ModelClass):
             del kwargs["secondary"]
             kwargs["link_model"] = relationship.association_table.name
+
+        # The delete-orphan cascade is passed as cascade_delete= rather than cascade=
+        if kwargs.get("cascade") == repr("all, delete-orphan"):
+            del kwargs["cascade"]
+            kwargs["cascade_delete"] = True
 
         return kwargs
 

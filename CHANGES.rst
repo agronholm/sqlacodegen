@@ -3,6 +3,48 @@ Version history
 
 **UNRELEASED**
 
+- Added ``passive_deletes=True`` and a delete cascade to the parent side of generated
+  one-to-many and one-to-one relationships whose foreign key uses ``ON DELETE CASCADE``,
+  so that deleting the parent deletes its children instead of setting their foreign keys
+  to ``NULL``. If the foreign key is ``NOT NULL``, the cascade is
+  ``'all, delete-orphan'`` (``cascade_delete=True`` with the ``sqlmodels`` generator), so
+  that a child removed from its parent is deleted as well; otherwise it is
+  ``'all, delete'``
+  (`#387 <https://github.com/agronholm/sqlacodegen/issues/387>`_; PR by @draarivpatel-ui,
+  revised by @sheinbergon)
+- Fixed integer and numeric primary keys that the database reports as not
+  autoincrementing being rendered without ``autoincrement=False``. SQLAlchemy then
+  assumed that they autoincrement, which made inserts with an explicit key fail on SQL
+  Server. On PostgreSQL, a key assigned by a trigger is no longer fetched after an
+  insert unless ``server_default=FetchedValue()`` is added to its column by hand
+  (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
+- Fixed Python enum classes ignoring the schema, which gave a column the values of a
+  column or enum type of the same name in another schema. Named enum types share a class
+  only if their values are equal
+  (`#503 <https://github.com/agronholm/sqlacodegen/issues/503>`_; PR by @M-Colley)
+- Fixed PostgreSQL ``SERIAL`` columns outside of the primary key losing their sequence,
+  so that inserts from the generated model sent ``NULL``. They are now rendered with a
+  ``Sequence``
+  (`#504 <https://github.com/agronholm/sqlacodegen/issues/504>`_; PR by @M-Colley)
+- Fixed indexes on SQL expressions (such as ``lower(email)``) being rendered without
+  those expressions, which made ``create_all`` fail or silently dropped the expression
+  part, and index columns losing their sort order (such as ``created DESC``). Both are
+  now rendered as ``text()`` arguments of the ``Index``
+  (`#493 <https://github.com/agronholm/sqlacodegen/pull/493>`_; PR by @jayhemnani9910,
+  revised by @sheinbergon)
+- Fixed the ``sqlmodels`` generator rendering joined table inheritance, which SQLModel
+  does not map: the child table was missing from ``SQLModel.metadata`` and its model
+  could not be queried. Such tables are now separate models with a one-to-one
+  relationship
+  (`#509 <https://github.com/agronholm/sqlacodegen/issues/509>`_; PR by @M-Colley)
+- Fixed indexes that were reflected without any columns or expressions (such as MySQL
+  functional indexes) being rendered as an ``Index`` that made ``create_all`` fail. They
+  are now skipped with a warning
+  (`#507 <https://github.com/agronholm/sqlacodegen/issues/507>`_; PR by @sheinbergon)
+- Fixed duplicate member names in generated enum classes, which made the generated module
+  fail with ``TypeError`` on import. If values differ only in case, the members of that
+  enum keep the case of the values. Other clashes get additional underscores
+  (`#502 <https://github.com/agronholm/sqlacodegen/pull/502>`_; PR by @draarivpatel-ui)
 - Fixed a column named like a module used in the type annotations of its class
   (``uuid``, ``datetime``, ``decimal``) shadowing that module, which made the generated
   declarative, dataclass and SQLModel models fail at import with ``AttributeError``; the

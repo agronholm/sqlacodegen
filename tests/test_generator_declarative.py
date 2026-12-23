@@ -75,6 +75,42 @@ class SimpleItems(Base):
     )
 
 
+def test_default_named_expression_indexes(generator: CodeGenerator) -> None:
+    users = Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("email", VARCHAR),
+    )
+    # Named the way index=True names an index, which can't express either of these
+    Index("ix_email", users.c.email.desc(), unique=True)
+    Index("ix_id", users.c.id, text("lower(email)"))
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import Index, Integer, String, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Users(Base):
+    __tablename__ = 'users'
+    __table_args__ = (
+        Index('ix_email', text('email DESC'), unique=True),
+        Index('ix_id', 'id', text('lower(email)'))
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[Optional[str]] = mapped_column(String)
+        """,
+    )
+
+
 def test_index_with_kwargs(generator: CodeGenerator) -> None:
     simple_items = Table(
         "simple_items",
@@ -401,6 +437,54 @@ back_populates='simple_items')
     )
 
 
+def test_onetomany_ondelete_cascade(generator: CodeGenerator) -> None:
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("container_id", INTEGER, nullable=False),
+        ForeignKeyConstraint(
+            ["container_id"], ["simple_containers.id"], ondelete="CASCADE"
+        ),
+    )
+    Table(
+        "simple_containers",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+from sqlalchemy import ForeignKey, Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+
+class SimpleContainers(Base):
+    __tablename__ = 'simple_containers'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    simple_items: Mapped[list['SimpleItems']] = relationship('SimpleItems', \
+back_populates='container', cascade='all, delete-orphan', passive_deletes=True)
+
+
+class SimpleItems(Base):
+    __tablename__ = 'simple_items'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    container_id: Mapped[int] = mapped_column(ForeignKey('simple_containers.id', \
+ondelete='CASCADE'), nullable=False)
+
+    container: Mapped['SimpleContainers'] = relationship('SimpleContainers', \
+back_populates='simple_items')
+        """,
+    )
+
+
 def test_onetomany_selfref(generator: CodeGenerator) -> None:
     Table(
         "simple_items",
@@ -571,7 +655,7 @@ class SimpleContainers(Base):
     id2: Mapped[int] = mapped_column(Integer, primary_key=True)
 
     simple_items: Mapped[list['SimpleItems']] = relationship('SimpleItems', \
-back_populates='simple_containers')
+back_populates='simple_containers', cascade='all, delete', passive_deletes=True)
 
 
 class SimpleItems(Base):
@@ -935,6 +1019,53 @@ class SimpleItems(Base):
 mapped_column(ForeignKey('other_items.id'), unique=True)
 
     other_item: Mapped[Optional['OtherItems']] = relationship('OtherItems', \
+back_populates='simple_items')
+        """,
+    )
+
+
+def test_onetoone_ondelete_cascade(generator: CodeGenerator) -> None:
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("other_item_id", INTEGER, nullable=False),
+        ForeignKeyConstraint(["other_item_id"], ["other_items.id"], ondelete="CASCADE"),
+        UniqueConstraint("other_item_id"),
+    )
+    Table(
+        "other_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+from sqlalchemy import ForeignKey, Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+
+class OtherItems(Base):
+    __tablename__ = 'other_items'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    simple_items: Mapped['SimpleItems'] = relationship('SimpleItems', uselist=False, \
+back_populates='other_item', cascade='all, delete-orphan', passive_deletes=True)
+
+
+class SimpleItems(Base):
+    __tablename__ = 'simple_items'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    other_item_id: Mapped[int] = mapped_column(ForeignKey('other_items.id', \
+ondelete='CASCADE'), nullable=False, unique=True)
+
+    other_item: Mapped['OtherItems'] = relationship('OtherItems', \
 back_populates='simple_items')
         """,
     )
@@ -1567,6 +1698,58 @@ class SimpleAutoincrementItems(Base):
 
     id1: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     id2: Mapped[int] = mapped_column(Integer, primary_key=True)
+        """,
+    )
+
+
+@pytest.mark.parametrize(
+    "engine", ["sqlite", "postgresql", "mysql", "mssql"], indirect=["engine"]
+)
+def test_non_autoincrement_pk(generator: CodeGenerator) -> None:
+    # SQLAlchemy only assumes autoincrement for a single-column integer key
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True, autoincrement=False),
+    )
+    Table(
+        "simple_strings",
+        generator.metadata,
+        Column("id", VARCHAR(20), primary_key=True, autoincrement=False),
+    )
+    Table(
+        "simple_composites",
+        generator.metadata,
+        Column("id1", INTEGER, primary_key=True, autoincrement=False),
+        Column("id2", INTEGER, primary_key=True, autoincrement=False),
+    )
+    validate_code(
+        generator.generate(),
+        """\
+from sqlalchemy import Integer, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+class Base(DeclarativeBase):
+    pass
+
+
+class SimpleComposites(Base):
+    __tablename__ = 'simple_composites'
+
+    id1: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id2: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class SimpleItems(Base):
+    __tablename__ = 'simple_items'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+
+
+class SimpleStrings(Base):
+    __tablename__ = 'simple_strings'
+
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)
         """,
     )
 
@@ -3040,6 +3223,107 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
     )
 
 
+def test_enum_member_names(generator: CodeGenerator) -> None:
+    Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum(
+                "active",
+                "Active",
+                "in-progress",
+                "in progress",
+                "in.progress",
+                "in___progress",
+                "1",
+                "-1",
+                "class",
+                "mro",
+                "__private",
+                name="status_enum",
+            ),
+            nullable=False,
+        ),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class StatusEnum(str, enum.Enum):
+            active = 'active'
+            Active = 'Active'
+            in_progress = 'in-progress'
+            in_progress_ = 'in progress'
+            in_progress__ = 'in.progress'
+            in___progress = 'in___progress'
+            _1 = '1'
+            _1__ = '-1'
+            class_ = 'class'
+            mro_ = 'mro'
+            _private = '__private'
+
+
+        class Users(Base):
+            __tablename__ = 'users'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[StatusEnum] = mapped_column(Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum'), nullable=False)
+        """,
+    )
+
+
+def test_enum_member_names_upper_case(generator: CodeGenerator) -> None:
+    """Members are only spelled like the values if the values differ only in case."""
+    Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum("iNactive", "Active", "in active", "in-active", name="status_enum"),
+            nullable=False,
+        ),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class StatusEnum(str, enum.Enum):
+            INACTIVE = 'iNactive'
+            ACTIVE = 'Active'
+            IN_ACTIVE = 'in active'
+            IN_ACTIVE_ = 'in-active'
+
+
+        class Users(Base):
+            __tablename__ = 'users'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[StatusEnum] = mapped_column(Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum'), nullable=False)
+        """,
+    )
+
+
 def test_synthetic_enum_nosyntheticenums_option(generator: CodeGenerator) -> None:
     Table(
         "users",
@@ -3607,5 +3891,133 @@ t_user_roles = Table(
     Column('role_id', ForeignKey('alpha.roles.id'), primary_key=True),
     schema='alpha'
 )
+        """,
+    )
+
+
+def test_enum_same_table_name_different_schemas(generator: CodeGenerator) -> None:
+    Table(
+        "items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("status", VARCHAR, nullable=False),
+        CheckConstraint("status IN ('a', 'b')"),
+        schema="s1",
+    )
+    Table(
+        "items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("status", VARCHAR, nullable=False),
+        CheckConstraint("status IN ('x', 'y')"),
+        schema="s2",
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import CheckConstraint, Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class ItemsStatus(str, enum.Enum):
+            A = 'a'
+            B = 'b'
+
+
+        class ItemsStatus1(str, enum.Enum):
+            X = 'x'
+            Y = 'y'
+
+
+        class Items(Base):
+            __tablename__ = 'items'
+            __table_args__ = (
+                CheckConstraint("status IN ('a', 'b')"),
+                {'schema': 's1'}
+            )
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[ItemsStatus] = mapped_column(Enum(ItemsStatus, values_callable=lambda cls: [member.value for member in cls]), nullable=False)
+
+
+        class Items_(Base):
+            __tablename__ = 'items'
+            __table_args__ = (
+                CheckConstraint("status IN ('x', 'y')"),
+                {'schema': 's2'}
+            )
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[ItemsStatus1] = mapped_column(Enum(ItemsStatus1, values_callable=lambda cls: [member.value for member in cls]), nullable=False)
+        """,
+    )
+
+
+def test_enum_same_name_different_schemas(generator: CodeGenerator) -> None:
+    Table(
+        "s1_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum("a", "b", name="status", schema="s1"),
+            nullable=False,
+        ),
+        schema="s1",
+    )
+    Table(
+        "s2_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum("x", "y", name="status", schema="s2"),
+            nullable=False,
+        ),
+        schema="s2",
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class Status(str, enum.Enum):
+            A = 'a'
+            B = 'b'
+
+
+        class Status1(str, enum.Enum):
+            X = 'x'
+            Y = 'y'
+
+
+        class S1Items(Base):
+            __tablename__ = 's1_items'
+            __table_args__ = {'schema': 's1'}
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[Status] = mapped_column(Enum(Status, values_callable=lambda cls: [member.value for member in cls], name='status', schema='s1'), nullable=False)
+
+
+        class S2Items(Base):
+            __tablename__ = 's2_items'
+            __table_args__ = {'schema': 's2'}
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[Status1] = mapped_column(Enum(Status1, values_callable=lambda cls: [member.value for member in cls], name='status', schema='s2'), nullable=False)
         """,
     )

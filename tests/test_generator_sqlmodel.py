@@ -143,6 +143,98 @@ back_populates='simple_goods')
     )
 
 
+def test_onetomany_ondelete_cascade(generator: CodeGenerator) -> None:
+    Table(
+        "cascade_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("container_id", INTEGER, nullable=False),
+        ForeignKeyConstraint(
+            ["container_id"], ["cascade_containers.id"], ondelete="CASCADE"
+        ),
+    )
+    Table(
+        "cascade_containers",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+            from sqlalchemy import Column, ForeignKey, Integer
+            from sqlmodel import Field, Relationship, SQLModel
+
+            class CascadeContainers(SQLModel, table=True):
+                __tablename__ = 'cascade_containers'
+
+                id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+
+                cascade_items: list['CascadeItems'] = Relationship(\
+back_populates='container', passive_deletes=True, cascade_delete=True)
+
+
+            class CascadeItems(SQLModel, table=True):
+                __tablename__ = 'cascade_items'
+
+                id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+                container_id: int = Field(sa_column=Column('container_id', \
+ForeignKey('cascade_containers.id', ondelete='CASCADE'), nullable=False))
+
+                container: 'CascadeContainers' = Relationship(\
+back_populates='cascade_items')
+        """,
+    )
+
+
+def test_onetomany_ondelete_cascade_nullable(generator: CodeGenerator) -> None:
+    Table(
+        "nullable_cascade_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("container_id", INTEGER),
+        ForeignKeyConstraint(
+            ["container_id"], ["nullable_cascade_containers.id"], ondelete="CASCADE"
+        ),
+    )
+    Table(
+        "nullable_cascade_containers",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+            from typing import Optional
+
+            from sqlalchemy import Column, ForeignKey, Integer
+            from sqlmodel import Field, Relationship, SQLModel
+
+            class NullableCascadeContainers(SQLModel, table=True):
+                __tablename__ = 'nullable_cascade_containers'
+
+                id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+
+                nullable_cascade_items: list['NullableCascadeItems'] = Relationship(\
+back_populates='container', passive_deletes=True, \
+sa_relationship_kwargs={'cascade': 'all, delete'})
+
+
+            class NullableCascadeItems(SQLModel, table=True):
+                __tablename__ = 'nullable_cascade_items'
+
+                id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+                container_id: Optional[int] = Field(default=None, \
+sa_column=Column('container_id', ForeignKey('nullable_cascade_containers.id', \
+ondelete='CASCADE')))
+
+                container: Optional['NullableCascadeContainers'] = Relationship(\
+back_populates='nullable_cascade_items')
+        """,
+    )
+
+
 def test_onetomany_multiref(generator: CodeGenerator) -> None:
     Table(
         "simple_items_multiref",
@@ -758,5 +850,65 @@ sa_relationship_kwargs={'secondary': 'nolink_association'})
                 Column('left_id', ForeignKey('nolink_left.id'), primary_key=True),
                 Column('right_id', ForeignKey('nolink_right.id'), primary_key=True)
             )
+        """,
+    )
+
+
+def test_joined_inheritance(generator: CodeGenerator) -> None:
+    Table(
+        "joined_sub_items",
+        generator.metadata,
+        Column("joined_items_id", INTEGER, primary_key=True),
+        Column("data3", INTEGER),
+        ForeignKeyConstraint(["joined_items_id"], ["joined_items.super_item_id"]),
+    )
+    Table(
+        "joined_super_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("data1", INTEGER),
+    )
+    Table(
+        "joined_items",
+        generator.metadata,
+        Column("super_item_id", INTEGER, primary_key=True),
+        Column("data2", INTEGER),
+        ForeignKeyConstraint(["super_item_id"], ["joined_super_items.id"]),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from typing import Optional
+
+        from sqlalchemy import Column, ForeignKey, Integer
+        from sqlmodel import Field, Relationship, SQLModel
+
+        class JoinedSuperItems(SQLModel, table=True):
+            __tablename__ = 'joined_super_items'
+
+            id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+            data1: Optional[int] = Field(default=None, sa_column=Column('data1', Integer))
+
+            joined_items: 'JoinedItems' = Relationship(back_populates='super_item', sa_relationship_kwargs={'uselist': False})
+
+
+        class JoinedItems(SQLModel, table=True):
+            __tablename__ = 'joined_items'
+
+            super_item_id: int = Field(sa_column=Column('super_item_id', ForeignKey('joined_super_items.id'), primary_key=True))
+            data2: Optional[int] = Field(default=None, sa_column=Column('data2', Integer))
+
+            super_item: 'JoinedSuperItems' = Relationship(back_populates='joined_items')
+            joined_sub_items: 'JoinedSubItems' = Relationship(back_populates='joined_items', sa_relationship_kwargs={'uselist': False})
+
+
+        class JoinedSubItems(SQLModel, table=True):
+            __tablename__ = 'joined_sub_items'
+
+            joined_items_id: int = Field(sa_column=Column('joined_items_id', ForeignKey('joined_items.super_item_id'), primary_key=True))
+            data3: Optional[int] = Field(default=None, sa_column=Column('data3', Integer))
+
+            joined_items: 'JoinedItems' = Relationship(back_populates='joined_sub_items')
         """,
     )
