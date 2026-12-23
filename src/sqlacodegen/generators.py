@@ -1938,6 +1938,8 @@ class SQLModelGenerator(DeclarativeGenerator):
             base_class_name=base_class_name,
             explicit_foreign_keys=True,
         )
+        # SQLModel does not map a table class that inherits from another one
+        self.options.add("nojoined")
 
     @property
     def views_supported(self) -> bool:
