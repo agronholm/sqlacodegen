@@ -1030,8 +1030,12 @@ class TablesGenerator(CodeGenerator):
                         column.server_default.arg
                     )
                     if seqname:
-                        # Add an explicit sequence
-                        if seqname != f"{column.table.name}_{column.name}_seq":
+                        # Add an explicit sequence, unless SQLAlchemy creates it as part
+                        # of a SERIAL primary key
+                        if (
+                            not column.primary_key
+                            or seqname != f"{column.table.name}_{column.name}_seq"
+                        ):
                             column.default = sqlalchemy.Sequence(seqname, schema=schema)
 
                         column.server_default = None
