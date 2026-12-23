@@ -73,6 +73,8 @@ _re_boolean_check_constraint = re.compile(r"(?:.*?\.)?(.*?) IN \(0, 1\)")
 _re_column_name = re.compile(r'(?:(["`]?).*\1\.)?(["`]?)(.*)\2')
 _re_enum_check_constraint = re.compile(r"(?:.*?\.)?(.*?) IN \((.+)\)")
 _re_enum_item = re.compile(r"'(.*?)(?<!\\)'")
+# Names that Python enums reject
+_re_reserved_enum_member = re.compile(r"mro$|_[^_](.*[^_])?_$")
 _re_invalid_identifier = re.compile(r"(?u)\W")
 
 
@@ -911,6 +913,28 @@ class TablesGenerator(CodeGenerator):
         self.enum_values[enum_class_name] = values
         return enum_class_name
 
+    def _enum_member_name(
+        self, value: str, used_names: set[str], keep_case: bool
+    ) -> str:
+        """Convert an enum value to a valid member name not in ``used_names``."""
+        name = _re_invalid_identifier.sub("_", value) or "EMPTY"
+        if not keep_case:
+            name = name.upper()
+
+        if name[0].isdigit():
+            name = "_" + name
+
+        # Python enums don't treat names like __x as members
+        name = re.sub("^__+(?=[^_])", "_", name)
+        while (
+            name in used_names
+            or iskeyword(name)
+            or _re_reserved_enum_member.match(name)
+        ):
+            name += "_"
+
+        return name
+
     def render_enum_classes(self) -> str:
         """Render Python enum class definitions."""
         if not self.enum_values:
@@ -922,19 +946,18 @@ class TablesGenerator(CodeGenerator):
         for enum_class_name, values in sorted(self.enum_values.items()):
             # Create enum members with valid Python identifiers
             members = []
+            used_names: set[str] = set()
+            # Upper case names can't tell values apart that differ only in case
+            keep_case = len({value.upper() for value in values}) < len(set(values))
             for value in values:
                 # Unescape SQL escape sequences (e.g., \' -> ')
                 # The value from the CHECK constraint has SQL escaping
                 unescaped_value = value.replace("\\'", "'").replace("\\\\", "\\")
 
-                # Create a valid identifier from the enum value
-                member_name = _re_invalid_identifier.sub("_", unescaped_value).upper()
-                if not member_name:
-                    member_name = "EMPTY"
-                elif member_name[0].isdigit():
-                    member_name = "_" + member_name
-                elif iskeyword(member_name):
-                    member_name += "_"
+                member_name = self._enum_member_name(
+                    unescaped_value, used_names, keep_case
+                )
+                used_names.add(member_name)
                 #
                 # # Re-escape for Python string literal
                 # python_escaped = unescaped_value.replace("\\", "\\\\").replace(

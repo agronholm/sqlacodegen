@@ -41,6 +41,10 @@ Version history
   functional indexes) being rendered as an ``Index`` that made ``create_all`` fail. They
   are now skipped with a warning
   (`#507 <https://github.com/agronholm/sqlacodegen/issues/507>`_; PR by @sheinbergon)
+- Fixed duplicate member names in generated enum classes, which made the generated module
+  fail with ``TypeError`` on import. If values differ only in case, the members of that
+  enum keep the case of the values. Other clashes get additional underscores
+  (`#502 <https://github.com/agronholm/sqlacodegen/pull/502>`_; PR by @draarivpatel-ui)
 
 **5.0.0**
 
