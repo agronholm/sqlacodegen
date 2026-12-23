@@ -916,12 +916,7 @@ class TablesGenerator(CodeGenerator):
     def _enum_member_name(
         self, value: str, used_names: set[str], keep_case: bool
     ) -> str:
-        """
-        Convert an enum value to a valid member name that is not in ``used_names``.
-
-        Invalid characters become underscores. If that name is taken, they become as many
-        underscores as needed, or the underscores go to the end if that has no effect.
-        """
+        """Convert an enum value to a valid member name not in ``used_names``."""
         for width in count(1):
             name = _re_invalid_identifier.sub("_" * width, value) or "EMPTY"
             if not keep_case:
