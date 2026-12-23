@@ -1,7 +1,7 @@
 Version history
 ===============
 
-**UNRELEASED**
+**5.0.1**
 
 - Added ``passive_deletes=True`` and a delete cascade to the parent side of generated
   one-to-many and one-to-one relationships whose foreign key uses ``ON DELETE CASCADE``,
