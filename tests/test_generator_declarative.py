@@ -75,6 +75,42 @@ class SimpleItems(Base):
     )
 
 
+def test_default_named_expression_indexes(generator: CodeGenerator) -> None:
+    users = Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("email", VARCHAR),
+    )
+    # Named the way index=True names an index, which can't express either of these
+    Index("ix_email", users.c.email.desc(), unique=True)
+    Index("ix_id", users.c.id, text("lower(email)"))
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import Index, Integer, String, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Users(Base):
+    __tablename__ = 'users'
+    __table_args__ = (
+        Index('ix_email', text('email DESC'), unique=True),
+        Index('ix_id', 'id', text('lower(email)'))
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[Optional[str]] = mapped_column(String)
+        """,
+    )
+
+
 def test_index_with_kwargs(generator: CodeGenerator) -> None:
     simple_items = Table(
         "simple_items",
@@ -3808,5 +3844,133 @@ t_user_roles = Table(
     Column('role_id', ForeignKey('alpha.roles.id'), primary_key=True),
     schema='alpha'
 )
+        """,
+    )
+
+
+def test_enum_same_table_name_different_schemas(generator: CodeGenerator) -> None:
+    Table(
+        "items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("status", VARCHAR, nullable=False),
+        CheckConstraint("status IN ('a', 'b')"),
+        schema="s1",
+    )
+    Table(
+        "items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("status", VARCHAR, nullable=False),
+        CheckConstraint("status IN ('x', 'y')"),
+        schema="s2",
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import CheckConstraint, Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class ItemsStatus(str, enum.Enum):
+            A = 'a'
+            B = 'b'
+
+
+        class ItemsStatus1(str, enum.Enum):
+            X = 'x'
+            Y = 'y'
+
+
+        class Items(Base):
+            __tablename__ = 'items'
+            __table_args__ = (
+                CheckConstraint("status IN ('a', 'b')"),
+                {'schema': 's1'}
+            )
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[ItemsStatus] = mapped_column(Enum(ItemsStatus, values_callable=lambda cls: [member.value for member in cls]), nullable=False)
+
+
+        class Items_(Base):
+            __tablename__ = 'items'
+            __table_args__ = (
+                CheckConstraint("status IN ('x', 'y')"),
+                {'schema': 's2'}
+            )
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[ItemsStatus1] = mapped_column(Enum(ItemsStatus1, values_callable=lambda cls: [member.value for member in cls]), nullable=False)
+        """,
+    )
+
+
+def test_enum_same_name_different_schemas(generator: CodeGenerator) -> None:
+    Table(
+        "s1_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum("a", "b", name="status", schema="s1"),
+            nullable=False,
+        ),
+        schema="s1",
+    )
+    Table(
+        "s2_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum("x", "y", name="status", schema="s2"),
+            nullable=False,
+        ),
+        schema="s2",
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class Status(str, enum.Enum):
+            A = 'a'
+            B = 'b'
+
+
+        class Status1(str, enum.Enum):
+            X = 'x'
+            Y = 'y'
+
+
+        class S1Items(Base):
+            __tablename__ = 's1_items'
+            __table_args__ = {'schema': 's1'}
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[Status] = mapped_column(Enum(Status, values_callable=lambda cls: [member.value for member in cls], name='status', schema='s1'), nullable=False)
+
+
+        class S2Items(Base):
+            __tablename__ = 's2_items'
+            __table_args__ = {'schema': 's2'}
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[Status1] = mapped_column(Enum(Status1, values_callable=lambda cls: [member.value for member in cls], name='status', schema='s2'), nullable=False)
         """,
     )
