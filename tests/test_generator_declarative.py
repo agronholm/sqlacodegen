@@ -3226,6 +3226,61 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
     )
 
 
+def test_synthetic_enum_name_clashes_with_model(generator: CodeGenerator) -> None:
+    Table(
+        "orders_status",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+    )
+    Table(
+        "orders",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("status", VARCHAR(10), nullable=False),
+        Column("status_id", INTEGER, ForeignKey("orders_status.id"), nullable=False),
+        CheckConstraint("status IN ('open', 'closed')"),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import CheckConstraint, Enum, ForeignKey, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class OrdersStatusEnum(str, enum.Enum):
+            OPEN = 'open'
+            CLOSED = 'closed'
+
+
+        class OrdersStatus(Base):
+            __tablename__ = 'orders_status'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+            orders: Mapped[list['Orders']] = relationship('Orders', back_populates='status_')
+
+
+        class Orders(Base):
+            __tablename__ = 'orders'
+            __table_args__ = (
+                CheckConstraint("status IN ('open', 'closed')"),
+            )
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[OrdersStatusEnum] = mapped_column(Enum(OrdersStatusEnum, values_callable=lambda cls: [member.value for member in cls]), nullable=False)
+            status_id: Mapped[int] = mapped_column(ForeignKey('orders_status.id'), nullable=False)
+
+            status_: Mapped['OrdersStatus'] = relationship('OrdersStatus', back_populates='orders')
+        """,
+    )
+
+
 def test_enum_member_names(generator: CodeGenerator) -> None:
     Table(
         "users",
