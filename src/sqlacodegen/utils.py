@@ -152,6 +152,12 @@ def uses_default_name(constraint: Constraint | Index) -> bool:
         return False
 
 
+def is_single_column_index(index: Index) -> bool:
+    """Tell if the index can be rendered as ``index=True`` on its only column."""
+    exprs = index.expressions
+    return len(exprs) == 1 and isinstance(exprs[0], Column) and uses_default_name(index)
+
+
 def is_assumed_autoincrement(column: Column[Any]) -> bool:
     """Tell if SQLAlchemy would autoincrement the column were its flag left out."""
     table = column.table.to_metadata(MetaData())

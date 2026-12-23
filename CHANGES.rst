@@ -22,6 +22,16 @@ Version history
   column or enum type of the same name in another schema. Named enum types share a class
   only if their values are equal
   (`#503 <https://github.com/agronholm/sqlacodegen/issues/503>`_; PR by @M-Colley)
+- Fixed PostgreSQL ``SERIAL`` columns outside of the primary key losing their sequence,
+  so that inserts from the generated model sent ``NULL``. They are now rendered with a
+  ``Sequence``
+  (`#504 <https://github.com/agronholm/sqlacodegen/issues/504>`_; PR by @M-Colley)
+- Fixed indexes on SQL expressions (such as ``lower(email)``) being rendered without
+  those expressions, which made ``create_all`` fail or silently dropped the expression
+  part, and index columns losing their sort order (such as ``created DESC``). Both are
+  now rendered as ``text()`` arguments of the ``Index``
+  (`#493 <https://github.com/agronholm/sqlacodegen/pull/493>`_; PR by @jayhemnani9910,
+  revised by @sheinbergon)
 
 **5.0.0**
 
