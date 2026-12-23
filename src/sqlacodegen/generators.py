@@ -899,7 +899,9 @@ class TablesGenerator(CodeGenerator):
         self.enum_values[enum_class_name] = values
         return enum_class_name
 
-    def _enum_member_name(self, value: str, used_names: set[str]) -> str:
+    def _enum_member_name(
+        self, value: str, used_names: set[str], keep_case: bool
+    ) -> str:
         """
         Convert an enum value to a valid member name that is not in ``used_names``.
 
@@ -910,6 +912,9 @@ class TablesGenerator(CodeGenerator):
         value = normalize("NFKC", value)
         for width in count(1):
             name = _re_invalid_identifier.sub("_" * width, value) or "EMPTY"
+            if not keep_case:
+                name = normalize("NFKC", name.upper())
+
             if name[0].isdigit():
                 name = "_" + name
 
@@ -940,12 +945,16 @@ class TablesGenerator(CodeGenerator):
             # Create enum members with valid Python identifiers
             members = []
             used_names: set[str] = set()
+            # Upper case names can't tell values apart that differ only in case
+            keep_case = len({value.upper() for value in values}) < len(set(values))
             for value in values:
                 # Unescape SQL escape sequences (e.g., \' -> ')
                 # The value from the CHECK constraint has SQL escaping
                 unescaped_value = value.replace("\\'", "'").replace("\\\\", "\\")
 
-                member_name = self._enum_member_name(unescaped_value, used_names)
+                member_name = self._enum_member_name(
+                    unescaped_value, used_names, keep_case
+                )
                 used_names.add(member_name)
                 #
                 # # Re-escape for Python string literal

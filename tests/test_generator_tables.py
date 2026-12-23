@@ -291,9 +291,9 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
 
 
         class SimpleItemsStatus(str, enum.Enum):
-            active = 'active'
-            inactive = 'inactive'
-            pending = 'pending'
+            ACTIVE = 'active'
+            INACTIVE = 'inactive'
+            PENDING = 'pending'
 
 
         t_simple_items = Table(
@@ -333,9 +333,9 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
 
 
         class StatusEnum(str, enum.Enum):
-            active = 'active'
-            inactive = 'inactive'
-            pending = 'pending'
+            ACTIVE = 'active'
+            INACTIVE = 'inactive'
+            PENDING = 'pending'
 
 
         t_accounts = Table(
@@ -372,9 +372,9 @@ def test_array_enum_named(generator: CodeGenerator) -> None:
 
 
         class RoleEnum(str, enum.Enum):
-            admin = 'admin'
-            user = 'user'
-            moderator = 'moderator'
+            ADMIN = 'admin'
+            USER = 'user'
+            MODERATOR = 'moderator'
 
 
         t_users = Table(
@@ -411,8 +411,8 @@ def test_array_enum_shared(generator: CodeGenerator) -> None:
 
 
         class RoleEnum(str, enum.Enum):
-            admin = 'admin'
-            user = 'user'
+            ADMIN = 'admin'
+            USER = 'user'
 
 
         t_groups = Table(
@@ -453,8 +453,8 @@ def test_enum_named_with_schema(generator: CodeGenerator) -> None:
 
 
         class StatusEnum(str, enum.Enum):
-            active = 'active'
-            inactive = 'inactive'
+            ACTIVE = 'active'
+            INACTIVE = 'inactive'
 
 
         t_my_table = Table(
@@ -490,8 +490,8 @@ def test_array_enum_named_with_schema(generator: CodeGenerator) -> None:
 
 
         class TagEnum(str, enum.Enum):
-            a = 'a'
-            b = 'b'
+            A = 'a'
+            B = 'b'
 
 
         t_my_table = Table(
