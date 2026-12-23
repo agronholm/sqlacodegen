@@ -218,7 +218,7 @@ Version history
 - Migrated all packaging/testing configuration to ``pyproject.toml``
 - Fixed unwarranted ``ForeignKey`` declarations appearing in column attributes when
   there are named, single column foreign key constraints (PR by Leonardus Chen)
-- Fixed ``KeyError`` when rendering an index without any columns
+. Fixed ``KeyError`` when rendering an index without any columns
 - Fixed improper handling of schema prefixes in sequence names in server defaults
 - Fixed identically named tables from different schemas resulting in invalid generated
   code
