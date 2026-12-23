@@ -713,8 +713,11 @@ def test_indexes(generator: CodeGenerator) -> None:
     )
     simple_items.indexes.add(Index("ix_text", simple_items.c.text, unique=True))
 
+    with pytest.warns(UserWarning, match="Skipped index 'ix_empty'"):
+        code = generator.generate()
+
     validate_code(
-        generator.generate(),
+        code,
         """\
         from sqlalchemy import Column, Index, Integer, MetaData, String, Table
 
@@ -726,7 +729,6 @@ def test_indexes(generator: CodeGenerator) -> None:
             Column('id', Integer),
             Column('number', Integer, index=True),
             Column('text', String, unique=True, index=True),
-            Index('ix_empty'),
             Index('ix_text_number', 'text', 'number', unique=True)
         )
         """,

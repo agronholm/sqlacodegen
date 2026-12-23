@@ -3,6 +3,14 @@ Version history
 
 **UNRELEASED**
 
+- Fixed CHECK constraints other than a plain list of values, such as NOT IN, lower(s) IN
+  (...) or ... OR n > 0, crashing the generator or turning a column into an Enum or
+  Boolean that rejects or changes valid values. Such constraints now leave the column
+  type unchanged, and '' in a listed value is read as one quote
+  (`#291 <https://github.com/agronholm/sqlacodegen/issues/291>`_; PR by @M-Colley)
+
+**5.0.1**
+
 - Added ``passive_deletes=True`` and a delete cascade to the parent side of generated
   one-to-many and one-to-one relationships whose foreign key uses ``ON DELETE CASCADE``,
   so that deleting the parent deletes its children instead of setting their foreign keys
@@ -32,11 +40,25 @@ Version history
   now rendered as ``text()`` arguments of the ``Index``
   (`#493 <https://github.com/agronholm/sqlacodegen/pull/493>`_; PR by @jayhemnani9910,
   revised by @sheinbergon)
-- Fixed CHECK constraints other than a plain list of values, such as NOT IN, lower(s) IN
-  (...) or ... OR n > 0, crashing the generator or turning a column into an Enum or
-  Boolean that rejects or changes valid values. Such constraints now leave the column
-  type unchanged, and '' in a listed value is read as one quote
-  (`#291 <https://github.com/agronholm/sqlacodegen/issues/291>`_; PR by @M-Colley)
+- Fixed the ``sqlmodels`` generator rendering joined table inheritance, which SQLModel
+  does not map: the child table was missing from ``SQLModel.metadata`` and its model
+  could not be queried. Such tables are now separate models with a one-to-one
+  relationship
+  (`#509 <https://github.com/agronholm/sqlacodegen/issues/509>`_; PR by @M-Colley)
+- Fixed indexes that were reflected without any columns or expressions (such as MySQL
+  functional indexes) being rendered as an ``Index`` that made ``create_all`` fail. They
+  are now skipped with a warning
+  (`#507 <https://github.com/agronholm/sqlacodegen/issues/507>`_; PR by @sheinbergon)
+- Fixed duplicate member names in generated enum classes, which made the generated module
+  fail with ``TypeError`` on import. If values differ only in case, the members of that
+  enum keep the case of the values. Other clashes get additional underscores
+  (`#502 <https://github.com/agronholm/sqlacodegen/pull/502>`_; PR by @draarivpatel-ui)
+- Fixed a column named like a module used in the type annotations of its class
+  (``uuid``, ``datetime``, ``decimal``) shadowing that module, which made the generated
+  declarative, dataclass and SQLModel models fail at import with ``AttributeError``; the
+  attribute is now renamed
+  (`#331 <https://github.com/agronholm/sqlacodegen/issues/331>`_; PR by @jayhemnani9910,
+  revised by @sheinbergon)
 
 **5.0.0**
 

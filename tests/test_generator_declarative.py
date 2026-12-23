@@ -2368,6 +2368,52 @@ class Simple(Base):
     )
 
 
+def test_column_named_like_annotation_module(generator: CodeGenerator) -> None:
+    Table(
+        "accounts",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("uuid", postgresql.UUID, nullable=False),
+        Column("date", postgresql.DATE, nullable=False),
+    )
+    # No annotation in this class uses the uuid module, so nothing gets renamed here
+    Table(
+        "labels",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("uuid", VARCHAR, nullable=False),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+import datetime
+import uuid
+
+from sqlalchemy import Date, Integer, String, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Accounts(Base):
+    __tablename__ = 'accounts'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uuid_: Mapped[uuid.UUID] = mapped_column('uuid', UUID, nullable=False)
+    date: Mapped[datetime.date] = mapped_column(Date, nullable=False)
+
+
+class Labels(Base):
+    __tablename__ = 'labels'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uuid: Mapped[str] = mapped_column(String, nullable=False)
+""",
+    )
+
+
 def test_invalid_variable_name_from_column(generator: CodeGenerator) -> None:
     Table(
         "simple",
@@ -3176,6 +3222,107 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
 
             id: Mapped[int] = mapped_column(Integer, primary_key=True)
             status: Mapped[UsersStatus] = mapped_column(Enum(UsersStatus, values_callable=lambda cls: [member.value for member in cls]), nullable=False)
+        """,
+    )
+
+
+def test_enum_member_names(generator: CodeGenerator) -> None:
+    Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum(
+                "active",
+                "Active",
+                "in-progress",
+                "in progress",
+                "in.progress",
+                "in___progress",
+                "1",
+                "-1",
+                "class",
+                "mro",
+                "__private",
+                name="status_enum",
+            ),
+            nullable=False,
+        ),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class StatusEnum(str, enum.Enum):
+            active = 'active'
+            Active = 'Active'
+            in_progress = 'in-progress'
+            in_progress_ = 'in progress'
+            in_progress__ = 'in.progress'
+            in___progress = 'in___progress'
+            _1 = '1'
+            _1__ = '-1'
+            class_ = 'class'
+            mro_ = 'mro'
+            _private = '__private'
+
+
+        class Users(Base):
+            __tablename__ = 'users'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[StatusEnum] = mapped_column(Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum'), nullable=False)
+        """,
+    )
+
+
+def test_enum_member_names_upper_case(generator: CodeGenerator) -> None:
+    """Members are only spelled like the values if the values differ only in case."""
+    Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status",
+            SAEnum("iNactive", "Active", "in active", "in-active", name="status_enum"),
+            nullable=False,
+        ),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class StatusEnum(str, enum.Enum):
+            INACTIVE = 'iNactive'
+            ACTIVE = 'Active'
+            IN_ACTIVE = 'in active'
+            IN_ACTIVE_ = 'in-active'
+
+
+        class Users(Base):
+            __tablename__ = 'users'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[StatusEnum] = mapped_column(Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum'), nullable=False)
         """,
     )
 
