@@ -1513,3 +1513,36 @@ def test_include_dialect_options_starrocks_tables(generator: CodeGenerator) -> N
         )
         """,
     )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_postgresql_sequence_standard_name_not_primary_key(
+    generator: CodeGenerator,
+) -> None:
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "num",
+            INTEGER,
+            nullable=False,
+            server_default=text("nextval('simple_items_num_seq'::regclass)"),
+        ),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import Column, Integer, MetaData, Sequence, Table
+
+        metadata = MetaData()
+
+
+        t_simple_items = Table(
+            'simple_items', metadata,
+            Column('id', Integer, primary_key=True),
+            Column('num', Integer, Sequence('simple_items_num_seq'), nullable=False)
+        )
+        """,
+    )

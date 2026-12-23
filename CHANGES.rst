@@ -18,6 +18,10 @@ Version history
   Server. On PostgreSQL, a key assigned by a trigger is no longer fetched after an
   insert unless ``server_default=FetchedValue()`` is added to its column by hand
   (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
+- Fixed PostgreSQL ``SERIAL`` columns outside of the primary key losing their sequence,
+  so that inserts from the generated model sent ``NULL``. They are now rendered with a
+  ``Sequence``
+  (`#504 <https://github.com/agronholm/sqlacodegen/issues/504>`_; PR by @M-Colley)
 
 **5.0.0**
 
