@@ -57,6 +57,7 @@ from .models import (
 )
 from .utils import (
     decode_postgresql_sequence,
+    escape_colons,
     get_column_names,
     get_common_fk_constraints,
     get_compiled_expression,
@@ -440,12 +441,19 @@ class TablesGenerator(CodeGenerator):
             if isinstance(expr, Column)
             else render_callable(
                 "text",
-                repr(str(expr.compile(compile_kwargs={"include_table": False}))),
+                repr(
+                    escape_colons(
+                        str(expr.compile(compile_kwargs={"include_table": False}))
+                    )
+                ),
             )
             for expr in cast(list[Any], index.expressions)
         ]
         kwargs = {
-            key: repr(value) if isinstance(value, str) else value
+            # A condition given as a string (postgresql_where) goes through text() too
+            key: repr(escape_colons(value) if key.endswith("_where") else value)
+            if isinstance(value, str)
+            else value
             for key, value in sorted(index.kwargs.items(), key=lambda item: item[0])
             if value not in ([], {})
         }
@@ -535,10 +543,11 @@ class TablesGenerator(CodeGenerator):
 
         if isinstance(column.server_default, DefaultClause):
             kwargs["server_default"] = render_callable(
-                "text", repr(cast(TextClause, column.server_default.arg).text)
+                "text",
+                repr(escape_colons(cast(TextClause, column.server_default.arg).text)),
             )
         elif isinstance(column.server_default, Computed):
-            expression = str(column.server_default.sqltext)
+            expression = escape_colons(str(column.server_default.sqltext))
 
             computed_kwargs = {}
             if column.server_default.persisted is not None:
@@ -601,7 +610,7 @@ class TablesGenerator(CodeGenerator):
 
         if isinstance(value, TextClause):
             self.add_literal_import("sqlalchemy", "text")
-            return render_callable("text", repr(value.text))
+            return render_callable("text", repr(escape_colons(value.text)))
 
         return repr(value)
 
@@ -795,7 +804,8 @@ class TablesGenerator(CodeGenerator):
             ]
             add_fk_options(local_columns, remote_columns)
         elif isinstance(constraint, CheckConstraint):
-            args.append(repr(get_compiled_expression(constraint.sqltext, self.bind)))
+            sqltext = get_compiled_expression(constraint.sqltext, self.bind)
+            args.append(repr(escape_colons(sqltext)))
         elif isinstance(constraint, (UniqueConstraint, PrimaryKeyConstraint)):
             args.extend(repr(col.name) for col in constraint.columns)
         else:

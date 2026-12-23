@@ -1,6 +1,14 @@
 Version history
 ===============
 
+**UNRELEASED**
+
+- Fixed SQL text changing between the database and the generated models. A colon before a
+  word, as in the default ``'{"a":true}'``, became a bind parameter that ``create_all``
+  replaced with ``NULL``, and a percent sign in a ``CHECK`` constraint was doubled on
+  PostgreSQL and MySQL
+  (`#XXX <https://github.com/agronholm/sqlacodegen/pull/XXX>`_; PR by @draarivpatel-ui)
+
 **5.0.1**
 
 - Added ``passive_deletes=True`` and a delete cascade to the parent side of generated
