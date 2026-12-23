@@ -1444,10 +1444,18 @@ class DeclarativeGenerator(TablesGenerator):
 
             model.name = self.find_free_name(preferred_name, global_names)
 
-            # Fill in the names for column attributes
+            # Fill in the names for column attributes. One named like a module used in
+            # the annotations of this class (uuid, datetime, decimal) would shadow it
+            annotations = " ".join(
+                self.render_column_python_type(column_attr.column)
+                for column_attr in model.columns
+            )
+            annotation_modules = set(re.findall(r"(?<![\w.])(\w+)\.", annotations))
             local_names: set[str] = set()
             for column_attr in model.columns:
-                self.generate_column_attr_name(column_attr, global_names, local_names)
+                self.generate_column_attr_name(
+                    column_attr, global_names, local_names | annotation_modules
+                )
                 local_names.add(column_attr.name)
 
             # Fill in the names for relationship attributes

@@ -2368,6 +2368,52 @@ class Simple(Base):
     )
 
 
+def test_column_named_like_annotation_module(generator: CodeGenerator) -> None:
+    Table(
+        "accounts",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("uuid", postgresql.UUID, nullable=False),
+        Column("date", postgresql.DATE, nullable=False),
+    )
+    # No annotation in this class uses the uuid module, so nothing gets renamed here
+    Table(
+        "labels",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("uuid", VARCHAR, nullable=False),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+import datetime
+import uuid
+
+from sqlalchemy import Date, Integer, String, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Accounts(Base):
+    __tablename__ = 'accounts'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uuid_: Mapped[uuid.UUID] = mapped_column('uuid', UUID, nullable=False)
+    date: Mapped[datetime.date] = mapped_column(Date, nullable=False)
+
+
+class Labels(Base):
+    __tablename__ = 'labels'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uuid: Mapped[str] = mapped_column(String, nullable=False)
+""",
+    )
+
+
 def test_invalid_variable_name_from_column(generator: CodeGenerator) -> None:
     Table(
         "simple",

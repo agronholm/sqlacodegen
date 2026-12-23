@@ -45,6 +45,12 @@ Version history
   fail with ``TypeError`` on import. If values differ only in case, the members of that
   enum keep the case of the values. Other clashes get additional underscores
   (`#502 <https://github.com/agronholm/sqlacodegen/pull/502>`_; PR by @draarivpatel-ui)
+- Fixed a column named like a module used in the type annotations of its class
+  (``uuid``, ``datetime``, ``decimal``) shadowing that module, which made the generated
+  declarative, dataclass and SQLModel models fail at import with ``AttributeError``; the
+  attribute is now renamed
+  (`#331 <https://github.com/agronholm/sqlacodegen/issues/331>`_; PR by @jayhemnani9910,
+  revised by @sheinbergon)
 
 **5.0.0**
 
