@@ -75,6 +75,42 @@ class SimpleItems(Base):
     )
 
 
+def test_default_named_expression_indexes(generator: CodeGenerator) -> None:
+    users = Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("email", VARCHAR),
+    )
+    # Named the way index=True names an index, which can't express either of these
+    Index("ix_email", users.c.email.desc(), unique=True)
+    Index("ix_id", users.c.id, text("lower(email)"))
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import Index, Integer, String, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Users(Base):
+    __tablename__ = 'users'
+    __table_args__ = (
+        Index('ix_email', text('email DESC'), unique=True),
+        Index('ix_id', 'id', text('lower(email)'))
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[Optional[str]] = mapped_column(String)
+        """,
+    )
+
+
 def test_index_with_kwargs(generator: CodeGenerator) -> None:
     simple_items = Table(
         "simple_items",
