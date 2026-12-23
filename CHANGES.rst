@@ -7,7 +7,7 @@ Version history
   word, as in the default ``'{"a":true}'``, became a bind parameter that ``create_all``
   replaced with ``NULL``, and a percent sign in a ``CHECK`` constraint was doubled on
   PostgreSQL and MySQL
-  (`#XXX <https://github.com/agronholm/sqlacodegen/pull/XXX>`_; PR by @draarivpatel-ui)
+  (`#514 <https://github.com/agronholm/sqlacodegen/pull/514>`_; PR by @draarivpatel-ui)
 
 **5.0.1**
 
