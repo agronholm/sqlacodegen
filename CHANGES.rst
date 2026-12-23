@@ -1,6 +1,13 @@
 Version history
 ===============
 
+**UNRELEASED**
+
+- Fixed a model class getting the same name as a generated enum class and replacing it,
+  which could make the generated module fail with ``TypeError`` on import. The model
+  class now gets an underscore at the end of its name
+  (`#512 <https://github.com/agronholm/sqlacodegen/issues/512>`_; PR by @harshajv7981)
+
 **5.0.1**
 
 - Added ``passive_deletes=True`` and a delete cascade to the parent side of generated

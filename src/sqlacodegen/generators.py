@@ -1252,11 +1252,12 @@ class DeclarativeGenerator(TablesGenerator):
         # Collect the imports
         self.collect_imports(models_by_table_name.values())
 
-        # Rename models and their attributes that conflict with imports or other
-        # attributes
+        # Rename models and their attributes that conflict with imports, enum classes or
+        # other attributes
         global_names = {
             name for namespace in self.imports.values() for name in namespace
         }
+        global_names.update(self.enum_values)
         for model in models_by_table_name.values():
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
