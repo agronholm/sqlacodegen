@@ -16,7 +16,6 @@ from keyword import iskeyword
 from pprint import pformat
 from textwrap import indent
 from typing import Any, ClassVar, Literal, cast
-from unicodedata import normalize
 
 import inflect
 import sqlalchemy
@@ -923,12 +922,10 @@ class TablesGenerator(CodeGenerator):
         Invalid characters become underscores. If that name is taken, they become as many
         underscores as needed, or the underscores go to the end if that has no effect.
         """
-        # Python treats compatible characters in names, such as "ﬁ" and "fi", as the same
-        value = normalize("NFKC", value)
         for width in count(1):
             name = _re_invalid_identifier.sub("_" * width, value) or "EMPTY"
             if not keep_case:
-                name = normalize("NFKC", name.upper())
+                name = name.upper()
 
             if name[0].isdigit():
                 name = "_" + name
