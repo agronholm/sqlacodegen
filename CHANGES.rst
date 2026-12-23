@@ -36,6 +36,11 @@ Version history
   functional indexes) being rendered as an ``Index`` that made ``create_all`` fail. They
   are now skipped with a warning
   (`#507 <https://github.com/agronholm/sqlacodegen/issues/507>`_; PR by @sheinbergon)
+- Fixed the ``sqlmodels`` generator rendering joined table inheritance, which SQLModel
+  does not map: the child table was missing from ``SQLModel.metadata`` and its model
+  could not be queried. Such tables are now separate models with a one-to-one
+  relationship
+  (`#509 <https://github.com/agronholm/sqlacodegen/issues/509>`_; PR by @M-Colley)
 
 **5.0.0**
 

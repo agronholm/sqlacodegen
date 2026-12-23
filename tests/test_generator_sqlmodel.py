@@ -826,3 +826,63 @@ sa_relationship_kwargs={'secondary': 'nolink_association'})
             )
         """,
     )
+
+
+def test_joined_inheritance(generator: CodeGenerator) -> None:
+    Table(
+        "joined_sub_items",
+        generator.metadata,
+        Column("joined_items_id", INTEGER, primary_key=True),
+        Column("data3", INTEGER),
+        ForeignKeyConstraint(["joined_items_id"], ["joined_items.super_item_id"]),
+    )
+    Table(
+        "joined_super_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("data1", INTEGER),
+    )
+    Table(
+        "joined_items",
+        generator.metadata,
+        Column("super_item_id", INTEGER, primary_key=True),
+        Column("data2", INTEGER),
+        ForeignKeyConstraint(["super_item_id"], ["joined_super_items.id"]),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from typing import Optional
+
+        from sqlalchemy import Column, ForeignKey, Integer
+        from sqlmodel import Field, Relationship, SQLModel
+
+        class JoinedSuperItems(SQLModel, table=True):
+            __tablename__ = 'joined_super_items'
+
+            id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+            data1: Optional[int] = Field(default=None, sa_column=Column('data1', Integer))
+
+            joined_items: 'JoinedItems' = Relationship(back_populates='super_item', sa_relationship_kwargs={'uselist': False})
+
+
+        class JoinedItems(SQLModel, table=True):
+            __tablename__ = 'joined_items'
+
+            super_item_id: int = Field(sa_column=Column('super_item_id', ForeignKey('joined_super_items.id'), primary_key=True))
+            data2: Optional[int] = Field(default=None, sa_column=Column('data2', Integer))
+
+            super_item: 'JoinedSuperItems' = Relationship(back_populates='joined_items')
+            joined_sub_items: 'JoinedSubItems' = Relationship(back_populates='joined_items', sa_relationship_kwargs={'uselist': False})
+
+
+        class JoinedSubItems(SQLModel, table=True):
+            __tablename__ = 'joined_sub_items'
+
+            joined_items_id: int = Field(sa_column=Column('joined_items_id', ForeignKey('joined_items.super_item_id'), primary_key=True))
+            data3: Optional[int] = Field(default=None, sa_column=Column('data3', Integer))
+
+            joined_items: 'JoinedItems' = Relationship(back_populates='joined_sub_items')
+        """,
+    )
