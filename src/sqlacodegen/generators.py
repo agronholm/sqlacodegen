@@ -153,7 +153,7 @@ class TablesGenerator(CodeGenerator):
         # Keep dialect-specific types instead of adapting to generic SQLAlchemy types
         self.keep_dialect_types: bool = "keep_dialect_types" in self.options
 
-        # Track Python enum classes: maps (table_name, column_name) -> enum_class_name
+        # Python enum classes: maps (qualified table name, column name) -> class name
         self.enum_classes: dict[tuple[str, str], str] = {}
         # Track enum values: maps enum_class_name -> list of values
         self.enum_values: dict[str, list[str]] = {}
@@ -660,7 +660,7 @@ class TablesGenerator(CodeGenerator):
         # Check if this is an enum column with a Python enum class
         if isinstance(column_type, Enum) and column is not None:
             if enum_class_name := self.enum_classes.get(
-                (column.table.name, column.name)
+                (qualified_table_name(column.table), column.name)
             ):
                 # Import SQLAlchemy Enum (will be handled in collect_imports)
                 self.add_import(Enum)
@@ -679,7 +679,7 @@ class TablesGenerator(CodeGenerator):
         # Check if this is an ARRAY column with an Enum item type mapped to a Python enum class
         if isinstance(column_type, ARRAY) and isinstance(column_type.item_type, Enum):
             if enum_class_name := self.enum_classes.get(
-                (column.table.name, column.name)
+                (qualified_table_name(column.table), column.name)
             ):
                 self.add_import(ARRAY)
                 self.add_import(Enum)
@@ -876,21 +876,13 @@ class TablesGenerator(CodeGenerator):
         """Convert a database enum name to a Python class name (PascalCase)."""
         return "".join(part.capitalize() for part in enum_name.split("_") if part)
 
-    def _create_enum_class(
-        self, table_name: str, column_name: str, values: list[str]
-    ) -> str:
+    def _create_enum_class(self, enum_name: str, values: list[str]) -> str:
         """
         Create a Python enum class name and register it.
 
         Returns the enum class name to use in generated code.
         """
-        # Generate enum class name from table and column names
-        # Convert to PascalCase: user_status -> UserStatus
-        base_name = "".join(
-            part.capitalize()
-            for part in table_name.split("_") + column_name.split("_")
-            if part
-        )
+        base_name = self._enum_name_to_class_name(enum_name)
 
         # Ensure uniqueness
         enum_class_name = base_name
@@ -950,29 +942,15 @@ class TablesGenerator(CodeGenerator):
     def fix_column_types(self, table: Table) -> None:
         """Adjust the reflected column types."""
 
+        table_name = qualified_table_name(table)
+
         def fix_enum_column(col_name: str, enum_type: Enum) -> None:
-            if (table.name, col_name) in self.enum_classes:
+            if (table_name, col_name) in self.enum_classes:
                 return
 
-            if enum_type.name:
-                existing_class = None
-                for cls in self.enum_classes.values():
-                    if cls == self._enum_name_to_class_name(enum_type.name):
-                        existing_class = cls
-                        break
-
-                if existing_class:
-                    enum_class_name = existing_class
-                else:
-                    enum_class_name = self._enum_name_to_class_name(enum_type.name)
-                    if enum_class_name not in self.enum_values:
-                        self.enum_values[enum_class_name] = list(enum_type.enums)
-            else:
-                enum_class_name = self._create_enum_class(
-                    table.name, col_name, list(enum_type.enums)
-                )
-
-            self.enum_classes[(table.name, col_name)] = enum_class_name
+            self.enum_classes[(table_name, col_name)] = self._create_enum_class(
+                enum_type.name or f"{table.name}_{col_name}", list(enum_type.enums)
+            )
 
         # Detect check constraints for boolean and enum columns
         for constraint in table.constraints.copy():
@@ -1003,9 +981,9 @@ class TablesGenerator(CodeGenerator):
                         options = _re_enum_item.findall(items)
                         # Create Python enum class
                         enum_class_name = self._create_enum_class(
-                            table.name, colname, options
+                            f"{table.name}_{colname}", options
                         )
-                        self.enum_classes[(table.name, colname)] = enum_class_name
+                        self.enum_classes[(table_name, colname)] = enum_class_name
                         # Convert to Enum type but KEEP the constraint
                         table.c[colname].type = Enum(*options, native_enum=False)
                         continue
@@ -1741,7 +1719,7 @@ class DeclarativeGenerator(TablesGenerator):
         def render_python_type(column_type: TypeEngine[Any]) -> str:
             # Check if this is an enum column with a Python enum class
             if isinstance(column_type, Enum):
-                table_name = column.table.name
+                table_name = qualified_table_name(column.table)
                 column_name = column.name
                 if (table_name, column_name) in self.enum_classes:
                     enum_class_name = self.enum_classes[(table_name, column_name)]
