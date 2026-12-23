@@ -810,6 +810,70 @@ def test_expression_indexes(generator: CodeGenerator) -> None:
     )
 
 
+def test_sorted_indexes(generator: CodeGenerator) -> None:
+    # Reflection wraps a column that has a sort order in a unary expression
+    events = Table(
+        "events",
+        generator.metadata,
+        Column("id", INTEGER),
+        Column("created", INTEGER),
+        Column("Sort Key", INTEGER),
+        schema="app",
+    )
+    Index("ix_created_id", events.c.created.desc(), events.c.id)
+    Index("ix_sort_key", events.c["Sort Key"].desc().nulls_last())
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import Column, Index, Integer, MetaData, Table, text
+
+        metadata = MetaData()
+
+
+        t_events = Table(
+            'events', metadata,
+            Column('id', Integer),
+            Column('created', Integer),
+            Column('Sort Key', Integer),
+            Index('ix_created_id', text('created DESC'), 'id'),
+            Index('ix_sort_key', text('"Sort Key" DESC NULLS LAST')),
+            schema='app'
+        )
+        """,
+    )
+
+
+def test_default_named_indexes_not_on_plain_column(generator: CodeGenerator) -> None:
+    # Named like the indexes of index=True, which would lose what makes them differ
+    users = Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER),
+        Column("email", VARCHAR),
+    )
+    Index("ix_id", users.c.id.desc(), unique=True)
+    Index("ix_email", users.c.email, text("lower(email)"))
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import Column, Index, Integer, MetaData, String, Table, text
+
+        metadata = MetaData()
+
+
+        t_users = Table(
+            'users', metadata,
+            Column('id', Integer),
+            Column('email', String),
+            Index('ix_email', 'email', text('lower(email)')),
+            Index('ix_id', text('id DESC'), unique=True)
+        )
+        """,
+    )
+
+
 @pytest.mark.parametrize("generator", [["noindexes"]], indirect=True)
 def test_option_noindexes(generator: CodeGenerator) -> None:
     simple_items = Table(

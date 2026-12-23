@@ -22,6 +22,12 @@ Version history
   so that inserts from the generated model sent ``NULL``. They are now rendered with a
   ``Sequence``
   (`#504 <https://github.com/agronholm/sqlacodegen/issues/504>`_; PR by @M-Colley)
+- Fixed indexes on SQL expressions (such as ``lower(email)``) being rendered without
+  those expressions, which made ``create_all`` fail or silently dropped the expression
+  part, and index columns losing their sort order (such as ``created DESC``). Both are
+  now rendered as ``text()`` arguments of the ``Index``
+  (`#493 <https://github.com/agronholm/sqlacodegen/pull/493>`_; PR by @jayhemnani9910,
+  revised by @sheinbergon)
 
 **5.0.0**
 
@@ -51,9 +57,6 @@ Version history
 - Fixed many-to-many link tables leaking onto same-named tables in other schemas, which
   generated invalid relationships and made mapper configuration fail with
   ``NoForeignKeysError``
-- Fixed expression indexes (such as ``lower(email)``) being rendered without their
-  expressions, which made ``create_all`` fail or silently dropped the expression part
-  (`#493 <https://github.com/agronholm/sqlacodegen/pull/493>`_; PR by @jayhemnani9910)
 
 **4.0.4**
 
@@ -215,7 +218,7 @@ Version history
 - Migrated all packaging/testing configuration to ``pyproject.toml``
 - Fixed unwarranted ``ForeignKey`` declarations appearing in column attributes when
   there are named, single column foreign key constraints (PR by Leonardus Chen)
-. Fixed ``KeyError`` when rendering an index without any columns
+- Fixed ``KeyError`` when rendering an index without any columns
 - Fixed improper handling of schema prefixes in sequence names in server defaults
 - Fixed identically named tables from different schemas resulting in invalid generated
   code

@@ -42,7 +42,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import DOMAIN, JSON, JSONB
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import CompileError
-from sqlalchemy.sql.elements import TextClause
+from sqlalchemy.sql.elements import ColumnElement, TextClause
 from sqlalchemy.sql.type_api import UserDefinedType
 from sqlalchemy.types import TypeEngine
 
@@ -62,6 +62,7 @@ from .utils import (
     get_constraint_sort_key,
     get_stdlib_module_names,
     is_assumed_autoincrement,
+    is_single_column_index,
     qualified_table_name,
     render_callable,
     uses_default_name,
@@ -266,10 +267,10 @@ class TablesGenerator(CodeGenerator):
 
     def collect_imports_for_constraint(self, constraint: Constraint | Index) -> None:
         if isinstance(constraint, Index):
-            if len(constraint.columns) > 1 or not uses_default_name(constraint):
+            if not is_single_column_index(constraint):
                 self.add_literal_import("sqlalchemy", "Index")
-            if any(not isinstance(expr, Column) for expr in constraint.expressions):
-                self.add_literal_import("sqlalchemy", "text")
+                if any(not isinstance(expr, Column) for expr in constraint.expressions):
+                    self.add_literal_import("sqlalchemy", "text")
         elif isinstance(constraint, PrimaryKeyConstraint):
             if not uses_default_name(constraint):
                 self.add_literal_import("sqlalchemy", "PrimaryKeyConstraint")
@@ -403,7 +404,7 @@ class TablesGenerator(CodeGenerator):
 
         for index in sorted(table.indexes, key=lambda i: cast(str, i.name)):
             # One-column indexes should be rendered as index=True on columns
-            if len(index.columns) > 1 or not uses_default_name(index):
+            if not is_single_column_index(index):
                 args.append(self.render_index(index))
 
         if table.schema:
@@ -420,13 +421,22 @@ class TablesGenerator(CodeGenerator):
         return render_callable("Table", *args, kwargs=kwargs, indentation="    ")
 
     def render_index(self, index: Index) -> str:
-        # expressions holds the columns and the SQL expressions (lower(email)) in order
-        extra_args = [
-            repr(expr.name)
-            if isinstance(expr, Column)
-            else render_callable("text", repr(str(expr)))
-            for expr in index.expressions
-        ]
+        # index.expressions holds, in order, the plain columns, the SQL expressions
+        # (lower(email)) and the columns with a sort order (created DESC)
+        extra_args: list[str] = []
+        for expr in index.expressions:
+            if isinstance(expr, Column):
+                extra_args.append(repr(expr.name))
+            elif isinstance(expr, TextClause):
+                extra_args.append(render_callable("text", repr(expr.text)))
+            else:
+                # The table name is not allowed in an index definition. The cast rules
+                # out column names, which are resolved once the index has a table.
+                compiled = cast("ColumnElement[Any]", expr).compile(
+                    compile_kwargs={"include_table": False}
+                )
+                extra_args.append(render_callable("text", repr(str(compiled))))
+
         kwargs = {
             key: repr(value) if isinstance(value, str) else value
             for key, value in sorted(index.kwargs.items(), key=lambda item: item[0])
@@ -461,7 +471,7 @@ class TablesGenerator(CodeGenerator):
             for c in column.table.constraints
         )
         is_unique = is_unique or any(
-            i.unique and set(i.columns) == {column} and uses_default_name(i)
+            i.unique and set(i.columns) == {column} and is_single_column_index(i)
             for i in column.table.indexes
         )
         is_primary = (
@@ -477,7 +487,7 @@ class TablesGenerator(CodeGenerator):
             isinstance(column.autoincrement, bool) and column.autoincrement
         )
         has_index = any(
-            set(i.columns) == {column} and uses_default_name(i)
+            set(i.columns) == {column} and is_single_column_index(i)
             for i in column.table.indexes
         )
 
@@ -1685,7 +1695,7 @@ class DeclarativeGenerator(TablesGenerator):
 
         # Render indexes
         for index in sorted(table.indexes, key=lambda i: cast(str, i.name)):
-            if len(index.columns) > 1 or not uses_default_name(index):
+            if not is_single_column_index(index):
                 args.append(self.render_index(index))
 
         if table.schema:
