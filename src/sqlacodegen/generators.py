@@ -70,20 +70,16 @@ from .utils import (
 )
 
 _identifier = r'(?:"[^"]+"|`[^`]+`|[\w$#]+)'
-_qualified_column = rf"(?:{_identifier}\.)*({_identifier})"
-_string_literal = r"'((?:[^'\\]|\\.|'')*)'"
+_column = rf"(?:{_identifier}\.)*({_identifier})"
 _or_is_null = rf"(?i:\s+OR\s+(?:{_identifier}\.)*\1\s+IS\s+NULL)"
-_re_boolean_check_constraint = re.compile(
-    rf"{_qualified_column} IN \(0, 1\){_or_is_null}?"
-)
+_string = r"N?'((?:[^'\\]|\\.|'')*)'"
+_re_boolean_check_constraint = re.compile(rf"{_column} IN \(0, 1\){_or_is_null}?")
 # An AND condition narrows the listed values, but any OR might widen them
 _re_enum_check_constraint = re.compile(
-    rf"{_qualified_column} IN "
-    rf"\([ \t]*(N?{_string_literal}(?:[ \t]*,[ \t]*N?{_string_literal})*)[ \t]*\)"
-    rf"(?:{_or_is_null}|(?i:\s+AND\b(?!.*\bOR\b)).*)?",
-    re.DOTALL,
+    rf"{_column} IN \([ \t]*({_string}(?:[ \t]*,[ \t]*{_string})*)[ \t]*\)"
+    rf"(?:{_or_is_null}|(?is:\s+AND\b(?!.*\bOR\b).*))?"
 )
-_re_enum_item = re.compile(_string_literal)
+_re_enum_item = re.compile(_string)
 # Names that Python enums reject
 _re_reserved_enum_member = re.compile(r"mro$|_[^_](.*[^_])?_$")
 _re_invalid_identifier = re.compile(r"(?u)\W")
@@ -1004,8 +1000,7 @@ class TablesGenerator(CodeGenerator):
                 # Turn any integer-like column with a CheckConstraint like
                 # "column IN (0, 1)" into a Boolean
                 if match := _re_boolean_check_constraint.fullmatch(sqltext):
-                    colname = match.group(1).strip('"`')
-                    if colname in table.c:
+                    if (colname := match.group(1).strip('"`')) in table.c:
                         table.constraints.remove(constraint)
                         table.c[colname].type = Boolean()
                         continue

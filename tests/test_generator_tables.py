@@ -1627,17 +1627,21 @@ def test_check_constraint_not_a_value_list(
     )
 
 
-def test_synthetic_enum_escaped_quote(generator: CodeGenerator) -> None:
+@pytest.mark.parametrize(
+    "sqltext",
+    ["s IN ('it''s',\t'no')", "s IN ('it''s', 'no')\nOR s IS NULL"],
+)
+def test_synthetic_enum_check_forms(generator: CodeGenerator, sqltext: str) -> None:
     Table(
         "simple_items",
         generator.metadata,
         Column("s", VARCHAR),
-        CheckConstraint("s IN ('it''s', 'no')"),
+        CheckConstraint(sqltext),
     )
 
     validate_code(
         generator.generate(),
-        """\
+        f"""\
         import enum
 
         from sqlalchemy import CheckConstraint, Column, Enum, MetaData, Table
@@ -1653,22 +1657,7 @@ def test_synthetic_enum_escaped_quote(generator: CodeGenerator) -> None:
         t_simple_items = Table(
             'simple_items', metadata,
             Column('s', Enum(SimpleItemsS, values_callable=lambda cls: [member.value for member in cls])),
-            CheckConstraint("s IN ('it''s', 'no')")
+            CheckConstraint({sqltext!r})
         )
         """,
     )
-
-
-@pytest.mark.parametrize(
-    "sqltext",
-    ["s IN ('a',\t'b')", "s IN ('a', 'b')\nOR s IS NULL"],
-)
-def test_synthetic_enum_whitespace(generator: CodeGenerator, sqltext: str) -> None:
-    Table(
-        "simple_items",
-        generator.metadata,
-        Column("s", VARCHAR),
-        CheckConstraint(sqltext),
-    )
-
-    assert "Column('s', Enum(SimpleItemsS," in generator.generate()
