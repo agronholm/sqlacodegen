@@ -13,7 +13,7 @@ Version history
   foreign key to it, such as ``--schemas public,shop`` on PostgreSQL. The default schema
   is then reflected without its name, so its tables are generated without a schema
   (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_; PR by
-  @jayhemnani9910, revised by @sheinbergon)
+  @jayhemnani9910)
 
 **5.0.1**
 
