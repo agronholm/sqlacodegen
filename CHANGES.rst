@@ -3,6 +3,11 @@ Version history
 
 **UNRELEASED**
 
+- Fixed a model class getting the same name as a generated enum class and replacing it,
+  which could make the generated module fail with ``TypeError`` on import. The enum
+  class now gets an ``Enum`` suffix
+  (`#512 <https://github.com/agronholm/sqlacodegen/issues/512>`_; PR by @harshajv7981,
+  revised by @sheinbergon)
 - Fixed CHECK constraints other than a plain list of values, such as NOT IN, lower(s) IN
   (...) or ... OR n > 0, crashing the generator or turning a column into an Enum or
   Boolean that rejects or changes valid values. Such constraints now leave the column

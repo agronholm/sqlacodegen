@@ -1274,6 +1274,14 @@ class DeclarativeGenerator(TablesGenerator):
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
 
+        # Enum classes that conflict with imports or models get an "Enum" suffix
+        for name in sorted(global_names & self.enum_values.keys()):
+            renamed = self.find_free_name(name + "Enum", global_names, self.enum_values)
+            self.enum_values[renamed] = self.enum_values.pop(name)
+            for key, value in self.enum_classes.items():
+                if value == name:
+                    self.enum_classes[key] = renamed
+
         return list(models_by_table_name.values())
 
     def generate_link_model(self, table: Table) -> Model:
