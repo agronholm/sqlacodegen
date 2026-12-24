@@ -69,10 +69,17 @@ from .utils import (
     uses_default_name,
 )
 
-_re_boolean_check_constraint = re.compile(r"(?:.*?\.)?(.*?) IN \(0, 1\)")
-_re_column_name = re.compile(r'(?:(["`]?).*\1\.)?(["`]?)(.*)\2')
-_re_enum_check_constraint = re.compile(r"(?:.*?\.)?(.*?) IN \((.+)\)")
-_re_enum_item = re.compile(r"'(.*?)(?<!\\)'")
+_identifier = r'(?:"[^"]+"|`[^`]+`|[\w$#]+)'
+_column = rf"(?:{_identifier}\.)*({_identifier})"
+_or_is_null = rf"(?i:\s+OR\s+(?:{_identifier}\.)*\1\s+IS\s+NULL)"
+_string = r"N?'((?:[^'\\]|\\.|'')*)'"
+_re_boolean_check_constraint = re.compile(rf"{_column} IN \(0, 1\){_or_is_null}?")
+# An AND condition narrows the listed values, but any OR might widen them
+_re_enum_check_constraint = re.compile(
+    rf"{_column} IN \([ \t]*({_string}(?:[ \t]*,[ \t]*{_string})*)[ \t]*\)"
+    rf"(?:{_or_is_null}|(?is:\s+AND\b(?!.*\bOR\b).*))?"
+)
+_re_enum_item = re.compile(_string)
 # Names that Python enums reject
 _re_reserved_enum_member = re.compile(r"mro$|_[^_](.*[^_])?_$")
 _re_invalid_identifier = re.compile(r"(?u)\W")
@@ -988,13 +995,12 @@ class TablesGenerator(CodeGenerator):
         # Detect check constraints for boolean and enum columns
         for constraint in table.constraints.copy():
             if isinstance(constraint, CheckConstraint):
-                sqltext = get_compiled_expression(constraint.sqltext, self.bind)
+                sqltext = get_compiled_expression(constraint.sqltext, self.bind).strip()
 
                 # Turn any integer-like column with a CheckConstraint like
                 # "column IN (0, 1)" into a Boolean
-                if match := _re_boolean_check_constraint.match(sqltext):
-                    if colname_match := _re_column_name.match(match.group(1)):
-                        colname = colname_match.group(3)
+                if match := _re_boolean_check_constraint.fullmatch(sqltext):
+                    if (colname := match.group(1).strip('"`')) in table.c:
                         table.constraints.remove(constraint)
                         table.c[colname].type = Boolean()
                         continue
@@ -1003,15 +1009,17 @@ class TablesGenerator(CodeGenerator):
                 # into synthetic Enum types with Python enum classes
                 if (
                     "nosyntheticenums" not in self.options
-                    and (match := _re_enum_check_constraint.match(sqltext))
-                    and (colname_match := _re_column_name.match(match.group(1)))
+                    and (match := _re_enum_check_constraint.fullmatch(sqltext))
+                    and (colname := match.group(1).strip('"`')) in table.c
                 ):
-                    colname = colname_match.group(3)
                     items = match.group(2)
                     if isinstance(table.c[colname].type, String) and not isinstance(
                         table.c[colname].type, Enum
                     ):
-                        options = _re_enum_item.findall(items)
+                        options = [
+                            item.replace("''", "'")
+                            for item in _re_enum_item.findall(items)
+                        ]
                         # Create Python enum class
                         enum_class_name = self._create_enum_class(
                             f"{table.name}_{colname}", options

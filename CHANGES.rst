@@ -8,6 +8,11 @@ Version history
   class now gets an ``Enum`` suffix
   (`#512 <https://github.com/agronholm/sqlacodegen/issues/512>`_; PR by @harshajv7981,
   revised by @sheinbergon)
+- Fixed ``CHECK`` constraints other than a plain list of values, such as ``NOT IN``,
+  ``lower(s) IN (...)`` or ``... OR n > 0``, crashing the generator or turning a column
+  into an ``Enum`` or ``Boolean`` that rejects or changes valid values. Such constraints
+  now leave the column type unchanged, and ``''`` in a listed value is read as one quote
+  (`#291 <https://github.com/agronholm/sqlacodegen/issues/291>`_; PR by @M-Colley)
 
 **5.0.1**
 

@@ -1582,3 +1582,82 @@ def test_postgresql_sequence_standard_name_not_primary_key(
         )
         """,
     )
+
+
+@pytest.mark.parametrize(
+    "sqltext",
+    [
+        "s NOT IN ('a', 'b')",
+        "lower(s) IN ('a', 'b')",
+        "length(s) IN (1, 2)",
+        "POSITION(('@'::text) IN (s)) > 1",
+        "s IN ('a', 'b') OR n > 0",
+        "s IN ('a', 'b') AND n > 0 OR s = 'x'",
+        "n IN (0, 1) OR s = 'x'",
+        "n IN (0, 1) AND s = 'x'",
+        " S IN ('NONE', 'WARN') ",
+    ],
+)
+def test_check_constraint_not_a_value_list(
+    generator: CodeGenerator, sqltext: str
+) -> None:
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column("s", VARCHAR),
+        Column("n", INTEGER),
+        CheckConstraint(sqltext),
+    )
+
+    validate_code(
+        generator.generate(),
+        f"""\
+        from sqlalchemy import CheckConstraint, Column, Integer, MetaData, String, Table
+
+        metadata = MetaData()
+
+
+        t_simple_items = Table(
+            'simple_items', metadata,
+            Column('s', String),
+            Column('n', Integer),
+            CheckConstraint({sqltext!r})
+        )
+        """,
+    )
+
+
+@pytest.mark.parametrize(
+    "sqltext",
+    ["s IN ('it''s',\t'no')", "s IN ('it''s', 'no')\nOR s IS NULL"],
+)
+def test_synthetic_enum_check_forms(generator: CodeGenerator, sqltext: str) -> None:
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column("s", VARCHAR),
+        CheckConstraint(sqltext),
+    )
+
+    validate_code(
+        generator.generate(),
+        f"""\
+        import enum
+
+        from sqlalchemy import CheckConstraint, Column, Enum, MetaData, Table
+
+        metadata = MetaData()
+
+
+        class SimpleItemsS(str, enum.Enum):
+            IT_S = "it's"
+            NO = 'no'
+
+
+        t_simple_items = Table(
+            'simple_items', metadata,
+            Column('s', Enum(SimpleItemsS, values_callable=lambda cls: [member.value for member in cls])),
+            CheckConstraint({sqltext!r})
+        )
+        """,
+    )
