@@ -3,6 +3,20 @@ Version history
 
 **UNRELEASED**
 
+- Fixed a model class getting the same name as a generated enum class and replacing it,
+  which could make the generated module fail with ``TypeError`` on import. The enum
+  class now gets an ``Enum`` suffix
+  (`#512 <https://github.com/agronholm/sqlacodegen/issues/512>`_; PR by @harshajv7981,
+  revised by @sheinbergon)
+- Fixed tables being generated twice, with and without their schema, when a table in
+  another schema has a foreign key to them, such as with ``--schemas public,shop`` on
+  PostgreSQL. Such a table is now generated once, with its schema if that schema is
+  listed in ``--schemas`` and without it otherwise
+  (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_; PR by
+  @jayhemnani9910, revised by @sheinbergon)
+
+**5.0.1**
+
 - Added ``passive_deletes=True`` and a delete cascade to the parent side of generated
   one-to-many and one-to-one relationships whose foreign key uses ``ON DELETE CASCADE``,
   so that deleting the parent deletes its children instead of setting their foreign keys
@@ -18,12 +32,39 @@ Version history
   Server. On PostgreSQL, a key assigned by a trigger is no longer fetched after an
   insert unless ``server_default=FetchedValue()`` is added to its column by hand
   (`#69 <https://github.com/agronholm/sqlacodegen/issues/69>`_; PR by @sheinbergon)
-- Fixed tables being generated twice, with and without their schema, when a table in
-  another schema has a foreign key to them, such as with ``--schemas public,shop`` on
-  PostgreSQL. Such a table is now generated once, with its schema if that schema is
-  listed in ``--schemas`` and without it otherwise
-  (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_; PR by
-  @jayhemnani9910, revised by @sheinbergon)
+- Fixed Python enum classes ignoring the schema, which gave a column the values of a
+  column or enum type of the same name in another schema. Named enum types share a class
+  only if their values are equal
+  (`#503 <https://github.com/agronholm/sqlacodegen/issues/503>`_; PR by @M-Colley)
+- Fixed PostgreSQL ``SERIAL`` columns outside of the primary key losing their sequence,
+  so that inserts from the generated model sent ``NULL``. They are now rendered with a
+  ``Sequence``
+  (`#504 <https://github.com/agronholm/sqlacodegen/issues/504>`_; PR by @M-Colley)
+- Fixed indexes on SQL expressions (such as ``lower(email)``) being rendered without
+  those expressions, which made ``create_all`` fail or silently dropped the expression
+  part, and index columns losing their sort order (such as ``created DESC``). Both are
+  now rendered as ``text()`` arguments of the ``Index``
+  (`#493 <https://github.com/agronholm/sqlacodegen/pull/493>`_; PR by @jayhemnani9910,
+  revised by @sheinbergon)
+- Fixed the ``sqlmodels`` generator rendering joined table inheritance, which SQLModel
+  does not map: the child table was missing from ``SQLModel.metadata`` and its model
+  could not be queried. Such tables are now separate models with a one-to-one
+  relationship
+  (`#509 <https://github.com/agronholm/sqlacodegen/issues/509>`_; PR by @M-Colley)
+- Fixed indexes that were reflected without any columns or expressions (such as MySQL
+  functional indexes) being rendered as an ``Index`` that made ``create_all`` fail. They
+  are now skipped with a warning
+  (`#507 <https://github.com/agronholm/sqlacodegen/issues/507>`_; PR by @sheinbergon)
+- Fixed duplicate member names in generated enum classes, which made the generated module
+  fail with ``TypeError`` on import. If values differ only in case, the members of that
+  enum keep the case of the values. Other clashes get additional underscores
+  (`#502 <https://github.com/agronholm/sqlacodegen/pull/502>`_; PR by @draarivpatel-ui)
+- Fixed a column named like a module used in the type annotations of its class
+  (``uuid``, ``datetime``, ``decimal``) shadowing that module, which made the generated
+  declarative, dataclass and SQLModel models fail at import with ``AttributeError``; the
+  attribute is now renamed
+  (`#331 <https://github.com/agronholm/sqlacodegen/issues/331>`_; PR by @jayhemnani9910,
+  revised by @sheinbergon)
 
 **5.0.0**
 

@@ -713,8 +713,11 @@ def test_indexes(generator: CodeGenerator) -> None:
     )
     simple_items.indexes.add(Index("ix_text", simple_items.c.text, unique=True))
 
+    with pytest.warns(UserWarning, match="Skipped index 'ix_empty'"):
+        code = generator.generate()
+
     validate_code(
-        generator.generate(),
+        code,
         """\
         from sqlalchemy import Column, Index, Integer, MetaData, String, Table
 
@@ -726,7 +729,6 @@ def test_indexes(generator: CodeGenerator) -> None:
             Column('id', Integer),
             Column('number', Integer, index=True),
             Column('text', String, unique=True, index=True),
-            Index('ix_empty'),
             Index('ix_text_number', 'text', 'number', unique=True)
         )
         """,
@@ -776,6 +778,40 @@ def test_table_name_identifiers(generator: CodeGenerator) -> None:
         t_simple_items_table = Table(
             'simple-items table', metadata,
             Column('id', Integer, primary_key=True)
+        )
+        """,
+    )
+
+
+def test_expression_indexes(generator: CodeGenerator) -> None:
+    users = Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER),
+        Column("email", VARCHAR),
+        Index("ix_email_lower", text("lower(email)"), unique=True),
+    )
+    users.indexes.add(Index("ix_id_email_lower", users.c.id, text("lower(email)")))
+    # Sorted the way reflection does it; ix_id is the name index=True would give
+    Index("ix_email_id", users.c.email.desc().nulls_last(), users.c.id)
+    Index("ix_id", users.c.id.desc())
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import Column, Index, Integer, MetaData, String, Table, text
+
+        metadata = MetaData()
+
+
+        t_users = Table(
+            'users', metadata,
+            Column('id', Integer),
+            Column('email', String),
+            Index('ix_email_id', text('email DESC NULLS LAST'), 'id'),
+            Index('ix_email_lower', text('lower(email)'), unique=True),
+            Index('ix_id', text('id DESC')),
+            Index('ix_id_email_lower', 'id', text('lower(email)'))
         )
         """,
     )
@@ -1510,6 +1546,39 @@ def test_include_dialect_options_starrocks_tables(generator: CodeGenerator) -> N
             starrocks_ORDER_BY='id, name',
             starrocks_PARTITION_BY='RANGE(id)',
             starrocks_PROPERTIES={'replication_num': '3', 'storage_medium': 'SSD'}
+        )
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_postgresql_sequence_standard_name_not_primary_key(
+    generator: CodeGenerator,
+) -> None:
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "num",
+            INTEGER,
+            nullable=False,
+            server_default=text("nextval('simple_items_num_seq'::regclass)"),
+        ),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import Column, Integer, MetaData, Sequence, Table
+
+        metadata = MetaData()
+
+
+        t_simple_items = Table(
+            'simple_items', metadata,
+            Column('id', Integer, primary_key=True),
+            Column('num', Integer, Sequence('simple_items_num_seq'), nullable=False)
         )
         """,
     )
