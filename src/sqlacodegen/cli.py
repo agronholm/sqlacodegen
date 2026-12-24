@@ -11,8 +11,6 @@ from sqlalchemy import inspect
 from sqlalchemy.engine import create_engine
 from sqlalchemy.schema import MetaData
 
-from .utils import merge_duplicate_tables
-
 try:
     import citext
 except ImportError:
@@ -133,14 +131,19 @@ def main() -> None:
             file=sys.stderr,
         )
 
-    for schema in schemas:
+    # A foreign key from another schema can refer to a table of the default schema
+    # without the schema. The default schema, reflected last, is then reflected without
+    # its name as well, or that table would be in the metadata twice
+    default_schema = inspect(engine).default_schema_name
+    for schema in sorted(schemas, key=lambda schema: schema == default_schema):
+        if schema == default_schema and not all(
+            table.schema for table in metadata.tables.values()
+        ):
+            schema = None
+
         metadata.reflect(
             engine, schema, (generator.views_supported and not args.noviews), tables
         )
-
-    # A foreign key from another schema can add its target to the metadata a second
-    # time, with or without the default schema
-    merge_duplicate_tables(metadata, inspect(engine).default_schema_name, schemas)
 
     # Open the target file (if given)
     with ExitStack() as stack:

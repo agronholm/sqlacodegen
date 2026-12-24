@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from typing import Any, Literal, cast
 
 from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint
@@ -202,65 +202,6 @@ def qualified_table_name(table: Table) -> str:
         return f"{table.schema}.{table.name}"
     else:
         return str(table.name)
-
-
-def merge_duplicate_tables(
-    metadata: MetaData,
-    default_schema: str | None,
-    named_schemas: Collection[str | None],
-) -> None:
-    """
-    Merge the tables that were reflected both with and without the default schema.
-
-    A foreign key from another schema can add its target to the metadata a second
-    time. PostgreSQL leaves out the schema of a target that is visible on the search
-    path, and other databases name the schema of a target in the default schema.
-
-    The table with the schema is kept if that schema was reflected by name, and the one
-    without it otherwise. Foreign keys to the removed table are pointed at the kept one.
-
-    :param named_schemas: the schemas that were reflected by name
-
-    """
-    duplicates: dict[Table, Table] = {}
-    for unqualified in metadata.tables.values():
-        qualified = metadata.tables.get(f"{default_schema}.{unqualified.name}")
-        if unqualified.schema or not default_schema or qualified is None:
-            continue
-
-        if default_schema in named_schemas:
-            duplicates[unqualified] = qualified
-        else:
-            duplicates[qualified] = unqualified
-
-    for table in metadata.tables.values():
-        for constraint in table.foreign_key_constraints:
-            target = duplicates.get(constraint.referred_table)
-            if target is None:
-                continue
-
-            table.constraints.remove(constraint)
-            for foreign_key in constraint.elements:
-                table.foreign_keys.remove(foreign_key)
-                foreign_key.parent.foreign_keys.remove(foreign_key)
-
-            table.append_constraint(
-                ForeignKeyConstraint(
-                    constraint.column_keys,
-                    [target.c[fk.column.name] for fk in constraint.elements],
-                    name=constraint.name,
-                    onupdate=constraint.onupdate,
-                    ondelete=constraint.ondelete,
-                    deferrable=constraint.deferrable,
-                    initially=constraint.initially,
-                    match=constraint.match,
-                    comment=constraint.comment,
-                    **constraint.dialect_kwargs,
-                )
-            )
-
-    for table in duplicates:
-        metadata.remove(table)
 
 
 def decode_postgresql_sequence(clause: TextClause) -> tuple[str | None, str | None]:

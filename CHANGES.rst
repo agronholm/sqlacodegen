@@ -9,9 +9,9 @@ Version history
   (`#512 <https://github.com/agronholm/sqlacodegen/issues/512>`_; PR by @harshajv7981,
   revised by @sheinbergon)
 - Fixed tables of the default schema being generated twice, with and without their
-  schema, when a table in another schema has a foreign key to them, such as with
-  ``--schemas public,shop`` on PostgreSQL. Such a table is now generated once, with its
-  schema if that schema is listed in ``--schemas`` and without it otherwise
+  schema, when ``--schemas`` lists the default schema and another schema that has a
+  foreign key to it, such as ``--schemas public,shop`` on PostgreSQL. The default schema
+  is then reflected without its name, so its tables are generated without a schema
   (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_; PR by
   @jayhemnani9910, revised by @sheinbergon)
 
