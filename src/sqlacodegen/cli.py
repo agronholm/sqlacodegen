@@ -7,10 +7,11 @@ from contextlib import ExitStack
 from importlib.metadata import entry_points, version
 from typing import Any, TextIO
 
+from sqlalchemy import inspect
 from sqlalchemy.engine import create_engine
 from sqlalchemy.schema import MetaData
 
-from .utils import get_table_schemas, merge_duplicate_tables
+from .utils import merge_duplicate_tables
 
 try:
     import citext
@@ -138,8 +139,8 @@ def main() -> None:
         )
 
     # A foreign key from another schema can add its target to the metadata a second
-    # time, with or without its schema
-    merge_duplicate_tables(metadata, get_table_schemas(engine, metadata), schemas)
+    # time, with or without the default schema
+    merge_duplicate_tables(metadata, inspect(engine).default_schema_name, schemas)
 
     # Open the target file (if given)
     with ExitStack() as stack:

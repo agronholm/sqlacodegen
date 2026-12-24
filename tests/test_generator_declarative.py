@@ -22,7 +22,7 @@ from sqlalchemy.sql.expression import text
 from sqlalchemy.types import ARRAY, INTEGER, VARCHAR, Text
 
 from sqlacodegen.generators import CodeGenerator, DeclarativeGenerator
-from sqlacodegen.utils import get_table_schemas, merge_duplicate_tables
+from sqlacodegen.utils import merge_duplicate_tables
 
 from .conftest import validate_code
 
@@ -4118,11 +4118,7 @@ def test_duplicate_tables_merged_with_schema(generator: CodeGenerator) -> None:
         ),
         schema="shop",
     )
-    merge_duplicate_tables(
-        generator.metadata,
-        {"account": "public", "region": "public"},
-        ["public", "shop"],
-    )
+    merge_duplicate_tables(generator.metadata, "public", ["public", "shop"])
 
     validate_code(
         generator.generate(),
@@ -4173,9 +4169,7 @@ name='fk_owner'),
     )
 
 
-def test_duplicate_tables_merged_without_schema(
-    generator: CodeGenerator, engine: Engine
-) -> None:
+def test_duplicate_tables_merged_without_schema(generator: CodeGenerator) -> None:
     # What a database that names the schema of a foreign key's target, such as MySQL,
     # reflects with no "--schemas": the foreign key from the "shop" schema adds its
     # target a second time, with the default schema, which is "main" on SQLite
@@ -4194,9 +4188,7 @@ def test_duplicate_tables_merged_without_schema(
         Column("id", INTEGER, primary_key=True),
         schema="main",
     )
-    merge_duplicate_tables(
-        generator.metadata, get_table_schemas(engine, generator.metadata), [None]
-    )
+    merge_duplicate_tables(generator.metadata, "main", [None])
 
     validate_code(
         generator.generate(),
@@ -4250,7 +4242,7 @@ def test_same_name_in_other_schema_not_merged(generator: CodeGenerator) -> None:
         schema="public",
     )
     Table("account", generator.metadata, Column("id", INTEGER, primary_key=True))
-    merge_duplicate_tables(generator.metadata, {"account": "app"}, ["public"])
+    merge_duplicate_tables(generator.metadata, "app", ["public"])
 
     validate_code(
         generator.generate(),

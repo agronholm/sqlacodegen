@@ -8,10 +8,10 @@ Version history
   class now gets an ``Enum`` suffix
   (`#512 <https://github.com/agronholm/sqlacodegen/issues/512>`_; PR by @harshajv7981,
   revised by @sheinbergon)
-- Fixed tables being generated twice, with and without their schema, when a table in
-  another schema has a foreign key to them, such as with ``--schemas public,shop`` on
-  PostgreSQL. Such a table is now generated once, with its schema if that schema is
-  listed in ``--schemas`` and without it otherwise
+- Fixed tables of the default schema being generated twice, with and without their
+  schema, when a table in another schema has a foreign key to them, such as with
+  ``--schemas public,shop`` on PostgreSQL. Such a table is now generated once, with its
+  schema if that schema is listed in ``--schemas`` and without it otherwise
   (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_; PR by
   @jayhemnani9910, revised by @sheinbergon)
 
