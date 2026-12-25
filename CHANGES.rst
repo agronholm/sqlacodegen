@@ -1,7 +1,7 @@
 Version history
 ===============
 
-**UNRELEASED**
+**5.0.2**
 
 - Fixed enum types and tables with a hyphen, a space or a leading digit in their name
   giving an enum class name that raised ``SyntaxError``
