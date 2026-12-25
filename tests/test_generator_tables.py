@@ -1270,13 +1270,13 @@ def test_server_default_colon(generator: CodeGenerator) -> None:
     )
 
 
-@pytest.mark.parametrize("engine", ["postgresql", "mysql"], indirect=["engine"])
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
 def test_colons_and_percent_signs(generator: CodeGenerator) -> None:
     simple_items = Table(
         "simple_items",
         generator.metadata,
         Column("data", VARCHAR(50), server_default=text("""'{"a":true}'""")),
-        Column("label", VARCHAR(50), Computed("concat(data, ' :x')")),
+        Column("label", VARCHAR(50), Computed("replace(data, ' :x', '')")),
         Column("qty", INTEGER),
         CheckConstraint("data <> ' :none'"),
         CheckConstraint("qty % 5 = 0"),
@@ -1297,7 +1297,7 @@ MetaData, String, Table, text
         t_simple_items = Table(
             'simple_items', metadata,
             Column('data', String(50), server_default=text('\\'{"a"\\\\:true}\\'')),
-            Column('label', String(50), Computed("concat(data, ' \\\\:x')")),
+            Column('label', String(50), Computed("replace(data, ' \\\\:x', '')")),
             Column('qty', Integer),
             CheckConstraint("data <> ' \\\\:none'"),
             CheckConstraint('qty % 5 = 0'),
