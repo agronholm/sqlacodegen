@@ -3,6 +3,9 @@ Version history
 
 **UNRELEASED**
 
+- Fixed enum types and tables with a hyphen, a space or a leading digit in their name
+  giving an enum class name that raised ``SyntaxError``
+  (`#518 <https://github.com/agronholm/sqlacodegen/pull/518>`_; PR by @M-Colley)
 - Fixed a model class getting the same name as a generated enum class and replacing it,
   which could make the generated module fail with ``TypeError`` on import. The enum
   class now gets an ``Enum`` suffix

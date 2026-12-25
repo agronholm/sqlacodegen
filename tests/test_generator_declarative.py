@@ -4079,3 +4079,47 @@ def test_enum_same_name_different_schemas(generator: CodeGenerator) -> None:
             status: Mapped[Status1] = mapped_column(Enum(Status1, values_callable=lambda cls: [member.value for member in cls], name='status', schema='s2'), nullable=False)
         """,
     )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_enum_class_name_invalid_identifier(generator: CodeGenerator) -> None:
+    Table(
+        "order-items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column(
+            "status", SAEnum("new", "done", name="order-items_status"), nullable=False
+        ),
+        Column("login", SAEnum("on", "off", name="2fa_state"), nullable=False),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import Enum, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class OrderItemsStatus(str, enum.Enum):
+            NEW = 'new'
+            DONE = 'done'
+
+
+        class _2faState(str, enum.Enum):
+            ON = 'on'
+            OFF = 'off'
+
+
+        class OrderItems(Base):
+            __tablename__ = 'order-items'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            status: Mapped[OrderItemsStatus] = mapped_column(Enum(OrderItemsStatus, values_callable=lambda cls: [member.value for member in cls], name='order-items_status'), nullable=False)
+            login: Mapped[_2faState] = mapped_column(Enum(_2faState, values_callable=lambda cls: [member.value for member in cls], name='2fa_state'), nullable=False)
+        """,
+    )
