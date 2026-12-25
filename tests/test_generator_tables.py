@@ -241,13 +241,16 @@ def test_json_default(generator: CodeGenerator) -> None:
     )
 
 
+@pytest.mark.parametrize("engine", ["mssql"], indirect=["engine"])
 def test_check_constraint_preserved(generator: CodeGenerator) -> None:
-    Table(
+    table = Table(
         "simple_items",
         generator.metadata,
         Column("enum", VARCHAR(255)),
         CheckConstraint(r"simple_items.enum IN ('A', '\'B', 'C')"),
     )
+    # pymssql takes "%s" parameters without having "%" doubled
+    table.append_constraint(CheckConstraint(table.c.enum.like("%%")))
 
     # Recreate generator with nosyntheticenums option to preserve constraints
     generator = TablesGenerator(
@@ -265,7 +268,8 @@ def test_check_constraint_preserved(generator: CodeGenerator) -> None:
         t_simple_items = Table(
             'simple_items', metadata,
             Column('enum', String(255)),
-            CheckConstraint("simple_items.enum IN ('A', '\\\\'B', 'C')")
+            CheckConstraint("simple_items.enum IN ('A', '\\\\'B', 'C')"),
+            CheckConstraint("enum LIKE '%%'")
         )
         """,
     )

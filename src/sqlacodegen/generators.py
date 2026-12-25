@@ -1276,12 +1276,11 @@ class DeclarativeGenerator(TablesGenerator):
         global_names = {
             name for namespace in self.imports.values() for name in namespace
         }
-        global_names.add(self.base_class_name)
         for model in models_by_table_name.values():
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
 
-        self.rename_enum_classes(global_names)
+        self.rename_enum_classes(global_names | {self.base_class_name})
         return list(models_by_table_name.values())
 
     def generate_link_model(self, table: Table) -> Model:
@@ -1463,7 +1462,9 @@ class DeclarativeGenerator(TablesGenerator):
                 if singular_name:
                     preferred_name = singular_name
 
-            model.name = self.find_free_name(preferred_name, global_names)
+            model.name = self.find_free_name(
+                preferred_name, global_names, (self.base_class_name,)
+            )
 
             # Fill in the names for column attributes. One named like a module used in
             # the annotations of this class (uuid, datetime, decimal) would shadow it
