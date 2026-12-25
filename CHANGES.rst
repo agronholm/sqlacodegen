@@ -17,6 +17,11 @@ Version history
   is then reflected without its name, so its tables are generated without a schema
   (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_; PR by
   @jayhemnani9910)
+- Fixed partial indexes making the generated module fail with ``SyntaxError`` on SQLite,
+  and single-column indexes with a default name losing their options, such as
+  ``postgresql_where`` or ``postgresql_using``. A partial unique index was then generated
+  as ``unique=True``, for all rows
+  (`#515 <https://github.com/agronholm/sqlacodegen/pull/515>`_; PR by @DaniilPak)
 
 **5.0.1**
 
