@@ -817,6 +817,43 @@ def test_expression_indexes(generator: CodeGenerator) -> None:
     )
 
 
+def test_partial_indexes(generator: CodeGenerator) -> None:
+    users = Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER),
+        Column("email", VARCHAR),
+        Column("deleted_at", VARCHAR),
+    )
+    Index("ix_id_email", users.c.id, users.c.email, sqlite_where=text("id > 0"))
+    # These are the names index=True would give
+    Index(
+        "ix_email", users.c.email, unique=True, sqlite_where=text("deleted_at IS NULL")
+    )
+    Index("ix_id", users.c.id, postgresql_using="hash", postgresql_where="(id > 0)")
+    Index("ix_deleted_at", users.c.deleted_at, postgresql_include=[])
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import Column, Index, Integer, MetaData, String, Table, text
+
+        metadata = MetaData()
+
+
+        t_users = Table(
+            'users', metadata,
+            Column('id', Integer),
+            Column('email', String),
+            Column('deleted_at', String, index=True),
+            Index('ix_email', 'email', sqlite_where=text('deleted_at IS NULL'), unique=True),
+            Index('ix_id', 'id', postgresql_using='hash', postgresql_where='(id > 0)'),
+            Index('ix_id_email', 'id', 'email', sqlite_where=text('id > 0'))
+        )
+        """,
+    )
+
+
 @pytest.mark.parametrize("generator", [["noindexes"]], indirect=True)
 def test_option_noindexes(generator: CodeGenerator) -> None:
     simple_items = Table(

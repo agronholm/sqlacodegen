@@ -281,7 +281,9 @@ class TablesGenerator(CodeGenerator):
         if isinstance(constraint, Index):
             if not is_single_column_index(constraint):
                 self.add_literal_import("sqlalchemy", "Index")
-            if any(not isinstance(expr, Column) for expr in constraint.expressions):
+            if any(
+                not isinstance(expr, Column) for expr in constraint.expressions
+            ) or any(isinstance(val, TextClause) for val in constraint.kwargs.values()):
                 self.add_literal_import("sqlalchemy", "text")
         elif isinstance(constraint, PrimaryKeyConstraint):
             if not uses_default_name(constraint):
@@ -444,8 +446,8 @@ class TablesGenerator(CodeGenerator):
             )
             for expr in cast(list[Any], index.expressions)
         ]
-        kwargs = {
-            key: repr(value) if isinstance(value, str) else value
+        kwargs: dict[str, Any] = {
+            key: self._render_column_type_value(value)
             for key, value in sorted(index.kwargs.items(), key=lambda item: item[0])
             if value not in ([], {})
         }
