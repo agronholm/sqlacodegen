@@ -314,6 +314,7 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         generator.metadata,
         Column("id", INTEGER, primary_key=True),
         Column("status", SAEnum("active", "inactive", "pending", name="status_enum")),
+        Column("kind", SAEnum("a", "b", name="table")),
     )
     Table(
         "accounts",
@@ -338,6 +339,11 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
             PENDING = 'pending'
 
 
+        class TableEnum(str, enum.Enum):
+            A = 'a'
+            B = 'b'
+
+
         t_accounts = Table(
             'accounts', metadata,
             Column('id', Integer, primary_key=True),
@@ -347,7 +353,8 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         t_users = Table(
             'users', metadata,
             Column('id', Integer, primary_key=True),
-            Column('status', Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum'))
+            Column('status', Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum')),
+            Column('kind', Enum(TableEnum, values_callable=lambda cls: [member.value for member in cls], name='table'))
         )
         """,
     )
@@ -783,14 +790,19 @@ def test_table_name_identifiers(generator: CodeGenerator) -> None:
     )
 
 
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
 def test_expression_indexes(generator: CodeGenerator) -> None:
     users = Table(
         "users",
         generator.metadata,
         Column("id", INTEGER),
         Column("email", VARCHAR),
+        Column("window", INTEGER),
+        Column("pct%", INTEGER),
         Index("ix_email_lower", text("lower(email)"), unique=True),
     )
+    # "window" is reserved in PostgreSQL only
+    Index("ix_window_pct", users.c.window.desc(), users.c["pct%"].desc())
     users.indexes.add(Index("ix_id_email_lower", users.c.id, text("lower(email)")))
     # Sorted the way reflection does it; ix_id is the name index=True would give
     Index("ix_email_id", users.c.email.desc().nulls_last(), users.c.id)
@@ -808,10 +820,13 @@ def test_expression_indexes(generator: CodeGenerator) -> None:
             'users', metadata,
             Column('id', Integer),
             Column('email', String),
+            Column('window', Integer),
+            Column('pct%', Integer),
             Index('ix_email_id', text('email DESC NULLS LAST'), 'id'),
             Index('ix_email_lower', text('lower(email)'), unique=True),
             Index('ix_id', text('id DESC')),
-            Index('ix_id_email_lower', 'id', text('lower(email)'))
+            Index('ix_id_email_lower', 'id', text('lower(email)')),
+            Index('ix_window_pct', text('"window" DESC'), text('"pct%" DESC'))
         )
         """,
     )

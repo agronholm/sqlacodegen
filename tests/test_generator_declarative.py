@@ -3227,6 +3227,7 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
 
 
 def test_synthetic_enum_name_clashes_with_model(generator: CodeGenerator) -> None:
+    Table("base", generator.metadata, Column("id", INTEGER, primary_key=True))
     Table(
         "orders_status",
         generator.metadata,
@@ -3256,6 +3257,12 @@ def test_synthetic_enum_name_clashes_with_model(generator: CodeGenerator) -> Non
         class OrdersStatusEnum(str, enum.Enum):
             OPEN = 'open'
             CLOSED = 'closed'
+
+
+        class Base_(Base):
+            __tablename__ = 'base'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
 
         class OrdersStatus(Base):

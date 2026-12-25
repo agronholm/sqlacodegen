@@ -38,13 +38,21 @@ def get_constraint_sort_key(constraint: Constraint) -> str:
         return str(constraint)
 
 
-def get_compiled_expression(statement: ClauseElement, bind: Engine | Connection) -> str:
+def get_compiled_expression(
+    statement: ClauseElement, bind: Engine | Connection, **compile_kwargs: Any
+) -> str:
     """Return the statement in a form where any placeholders have been filled in."""
     if isinstance(statement, TextClause):
         # Compiling reflected SQL would replace ":name" with NULL and double any "%"
         return statement.text
 
-    return str(statement.compile(bind, compile_kwargs={"literal_binds": True}))
+    compile_kwargs["literal_binds"] = True
+    sql = str(statement.compile(bind, compile_kwargs=compile_kwargs))
+    # Undo the doubling of "%" that is only meant for the database driver
+    if bind.dialect.paramstyle in ("format", "pyformat"):
+        sql = sql.replace("%%", "%")
+
+    return sql
 
 
 def escape_colons(sql: str) -> str:
@@ -175,6 +183,9 @@ def is_single_column_index(index: Index) -> bool:
 
 def is_assumed_autoincrement(column: Column[Any]) -> bool:
     """Tell if SQLAlchemy would autoincrement the column were its flag left out."""
+    if not column.primary_key:
+        return False
+
     table = column.table.to_metadata(MetaData())
     copied_column = table.columns[column.key]
     copied_column.autoincrement = "auto"

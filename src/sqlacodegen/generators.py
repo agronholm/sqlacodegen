@@ -376,7 +376,17 @@ class TablesGenerator(CodeGenerator):
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
 
+        self.rename_enum_classes(global_names)
         return models
+
+    def rename_enum_classes(self, global_names: set[str]) -> None:
+        """Give enum classes that conflict with imports or models an "Enum" suffix."""
+        for name in sorted(global_names & self.enum_values.keys()):
+            renamed = self.find_free_name(name + "Enum", global_names, self.enum_values)
+            self.enum_values[renamed] = self.enum_values.pop(name)
+            for key, value in self.enum_classes.items():
+                if value == name:
+                    self.enum_classes[key] = renamed
 
     def generate_model_name(self, model: Model, global_names: set[str]) -> None:
         preferred_name = f"t_{model.table.name}"
@@ -445,7 +455,7 @@ class TablesGenerator(CodeGenerator):
                 "text",
                 repr(
                     escape_colons(
-                        str(expr.compile(compile_kwargs={"include_table": False}))
+                        get_compiled_expression(expr, self.bind, include_table=False)
                     )
                 ),
             )
@@ -1271,18 +1281,12 @@ class DeclarativeGenerator(TablesGenerator):
         global_names = {
             name for namespace in self.imports.values() for name in namespace
         }
+        global_names.add(self.base_class_name)
         for model in models_by_table_name.values():
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
 
-        # Enum classes that conflict with imports or models get an "Enum" suffix
-        for name in sorted(global_names & self.enum_values.keys()):
-            renamed = self.find_free_name(name + "Enum", global_names, self.enum_values)
-            self.enum_values[renamed] = self.enum_values.pop(name)
-            for key, value in self.enum_classes.items():
-                if value == name:
-                    self.enum_classes[key] = renamed
-
+        self.rename_enum_classes(global_names)
         return list(models_by_table_name.values())
 
     def generate_link_model(self, table: Table) -> Model:
