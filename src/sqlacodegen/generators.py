@@ -452,12 +452,7 @@ class TablesGenerator(CodeGenerator):
             repr(expr.name)
             if isinstance(expr, Column)
             else render_callable(
-                "text",
-                repr(
-                    escape_colons(
-                        get_compiled_expression(expr, self.bind, include_table=False)
-                    )
-                ),
+                "text", repr(escape_colons(get_compiled_expression(expr, self.bind)))
             )
             for expr in cast(list[Any], index.expressions)
         ]

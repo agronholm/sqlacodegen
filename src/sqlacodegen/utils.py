@@ -38,17 +38,16 @@ def get_constraint_sort_key(constraint: Constraint) -> str:
         return str(constraint)
 
 
-def get_compiled_expression(
-    statement: ClauseElement, bind: Engine | Connection, **compile_kwargs: Any
-) -> str:
+def get_compiled_expression(statement: ClauseElement, bind: Engine | Connection) -> str:
     """Return the statement in a form where any placeholders have been filled in."""
     if isinstance(statement, TextClause):
         # Compiling reflected SQL would replace ":name" with NULL and double any "%"
         return statement.text
 
-    compile_kwargs["literal_binds"] = True
+    # Compiled the way SQLAlchemy does it for the DDL of constraints and indexes
+    compile_kwargs = {"literal_binds": True, "include_table": False}
     sql = str(statement.compile(bind, compile_kwargs=compile_kwargs))
-    # Undo the doubling of "%" that is only meant for the database driver
+    # Drivers that take "%s" parameters get every "%" doubled
     if bind.dialect.paramstyle in ("format", "pyformat"):
         sql = sql.replace("%%", "%")
 
