@@ -886,7 +886,8 @@ class TablesGenerator(CodeGenerator):
 
     def _enum_name_to_class_name(self, enum_name: str) -> str:
         """Convert a database enum name to a Python class name (PascalCase)."""
-        return "".join(part.capitalize() for part in enum_name.split("_") if part)
+        name = _re_invalid_identifier.sub("_", enum_name)
+        return "".join(part.capitalize() for part in name.split("_") if part)
 
     def _create_enum_class(self, enum_name: str, values: list[str]) -> str:
         """
@@ -894,7 +895,8 @@ class TablesGenerator(CodeGenerator):
 
         Returns the enum class name to use in generated code.
         """
-        base_name = self._enum_name_to_class_name(enum_name)
+        # A leading digit or a keyword is not a valid class name
+        base_name = self.find_free_name(self._enum_name_to_class_name(enum_name), set())
 
         # Ensure uniqueness
         enum_class_name = base_name
