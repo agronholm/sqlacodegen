@@ -241,13 +241,16 @@ def test_json_default(generator: CodeGenerator) -> None:
     )
 
 
+@pytest.mark.parametrize("engine", ["mssql"], indirect=["engine"])
 def test_check_constraint_preserved(generator: CodeGenerator) -> None:
-    Table(
+    table = Table(
         "simple_items",
         generator.metadata,
         Column("enum", VARCHAR(255)),
         CheckConstraint(r"simple_items.enum IN ('A', '\'B', 'C')"),
     )
+    # pymssql takes "%s" parameters without having "%" doubled
+    table.append_constraint(CheckConstraint(table.c.enum.like("%%")))
 
     # Recreate generator with nosyntheticenums option to preserve constraints
     generator = TablesGenerator(
@@ -265,7 +268,8 @@ def test_check_constraint_preserved(generator: CodeGenerator) -> None:
         t_simple_items = Table(
             'simple_items', metadata,
             Column('enum', String(255)),
-            CheckConstraint("simple_items.enum IN ('A', '\\\\'B', 'C')")
+            CheckConstraint("simple_items.enum IN ('A', '\\\\'B', 'C')"),
+            CheckConstraint("enum LIKE '%%'")
         )
         """,
     )
@@ -314,6 +318,7 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         generator.metadata,
         Column("id", INTEGER, primary_key=True),
         Column("status", SAEnum("active", "inactive", "pending", name="status_enum")),
+        Column("kind", SAEnum("a", "b", name="column")),
     )
     Table(
         "accounts",
@@ -332,6 +337,11 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         metadata = MetaData()
 
 
+        class ColumnEnum(str, enum.Enum):
+            A = 'a'
+            B = 'b'
+
+
         class StatusEnum(str, enum.Enum):
             ACTIVE = 'active'
             INACTIVE = 'inactive'
@@ -347,7 +357,8 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         t_users = Table(
             'users', metadata,
             Column('id', Integer, primary_key=True),
-            Column('status', Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum'))
+            Column('status', Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum')),
+            Column('kind', Enum(ColumnEnum, values_callable=lambda cls: [member.value for member in cls], name='column'))
         )
         """,
     )
@@ -783,14 +794,19 @@ def test_table_name_identifiers(generator: CodeGenerator) -> None:
     )
 
 
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
 def test_expression_indexes(generator: CodeGenerator) -> None:
     users = Table(
         "users",
         generator.metadata,
         Column("id", INTEGER),
         Column("email", VARCHAR),
+        Column("window", INTEGER),
+        Column("pct%", INTEGER),
         Index("ix_email_lower", text("lower(email)"), unique=True),
     )
+    # "window" is reserved in PostgreSQL only
+    Index("ix_window_pct", users.c.window.desc(), users.c["pct%"].desc())
     users.indexes.add(Index("ix_id_email_lower", users.c.id, text("lower(email)")))
     # Sorted the way reflection does it; ix_id is the name index=True would give
     Index("ix_email_id", users.c.email.desc().nulls_last(), users.c.id)
@@ -808,10 +824,13 @@ def test_expression_indexes(generator: CodeGenerator) -> None:
             'users', metadata,
             Column('id', Integer),
             Column('email', String),
+            Column('window', Integer),
+            Column('pct%', Integer),
             Index('ix_email_id', text('email DESC NULLS LAST'), 'id'),
             Index('ix_email_lower', text('lower(email)'), unique=True),
             Index('ix_id', text('id DESC')),
-            Index('ix_id_email_lower', 'id', text('lower(email)'))
+            Index('ix_id_email_lower', 'id', text('lower(email)')),
+            Index('ix_window_pct', text('"window" DESC'), text('"pct%" DESC'))
         )
         """,
     )

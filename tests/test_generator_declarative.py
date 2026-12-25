@@ -2612,6 +2612,7 @@ def test_colname_import_conflict(generator: CodeGenerator) -> None:
         generator.metadata,
         Column("id", INTEGER, primary_key=True),
         Column("text", VARCHAR),
+        Column("Optional", VARCHAR),
         Column("textwithdefault", VARCHAR, server_default=text("'test'")),
     )
 
@@ -2632,6 +2633,7 @@ class Simple(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     text_: Mapped[Optional[str]] = mapped_column('text', String)
+    Optional_: Mapped[Optional[str]] = mapped_column('Optional', String)
     textwithdefault: Mapped[Optional[str]] = mapped_column(String, \
 server_default=text("'test'"))
 """,
@@ -3227,6 +3229,7 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
 
 
 def test_synthetic_enum_name_clashes_with_model(generator: CodeGenerator) -> None:
+    Table("base", generator.metadata, Column("id", INTEGER, primary_key=True))
     Table(
         "orders_status",
         generator.metadata,
@@ -3256,6 +3259,12 @@ def test_synthetic_enum_name_clashes_with_model(generator: CodeGenerator) -> Non
         class OrdersStatusEnum(str, enum.Enum):
             OPEN = 'open'
             CLOSED = 'closed'
+
+
+        class Base_(Base):
+            __tablename__ = 'base'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
 
         class OrdersStatus(Base):

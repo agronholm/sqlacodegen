@@ -245,6 +245,8 @@ class TablesGenerator(CodeGenerator):
     def collect_imports_for_model(self, model: Model) -> None:
         if model.__class__ is Model:
             self.add_import(Table)
+            if model.table.c:
+                self.add_import(Column)
 
         for column in model.table.c:
             self.collect_imports_for_column(column)
@@ -376,7 +378,17 @@ class TablesGenerator(CodeGenerator):
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
 
+        self.rename_enum_classes(global_names)
         return models
+
+    def rename_enum_classes(self, global_names: set[str]) -> None:
+        """Give enum classes that conflict with imports or models an "Enum" suffix."""
+        for name in sorted(global_names & self.enum_values.keys()):
+            renamed = self.find_free_name(name + "Enum", global_names, self.enum_values)
+            self.enum_values[renamed] = self.enum_values.pop(name)
+            for key, value in self.enum_classes.items():
+                if value == name:
+                    self.enum_classes[key] = renamed
 
     def generate_model_name(self, model: Model, global_names: set[str]) -> None:
         preferred_name = f"t_{model.table.name}"
@@ -442,12 +454,7 @@ class TablesGenerator(CodeGenerator):
             repr(expr.name)
             if isinstance(expr, Column)
             else render_callable(
-                "text",
-                repr(
-                    escape_colons(
-                        str(expr.compile(compile_kwargs={"include_table": False}))
-                    )
-                ),
+                "text", repr(escape_colons(get_compiled_expression(expr, self.bind)))
             )
             for expr in cast(list[Any], index.expressions)
         ]
@@ -1188,6 +1195,10 @@ class DeclarativeGenerator(TablesGenerator):
     def collect_imports_for_model(self, model: Model) -> None:
         super().collect_imports_for_model(model)
         if isinstance(model, ModelClass):
+            # Rendering the annotations imports what they use (Optional, Any)
+            for column_attr in model.columns:
+                self.render_column_python_type(column_attr.column)
+
             if model.relationships:
                 self.add_literal_import("sqlalchemy.orm", "relationship")
 
@@ -1275,14 +1286,7 @@ class DeclarativeGenerator(TablesGenerator):
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
 
-        # Enum classes that conflict with imports or models get an "Enum" suffix
-        for name in sorted(global_names & self.enum_values.keys()):
-            renamed = self.find_free_name(name + "Enum", global_names, self.enum_values)
-            self.enum_values[renamed] = self.enum_values.pop(name)
-            for key, value in self.enum_classes.items():
-                if value == name:
-                    self.enum_classes[key] = renamed
-
+        self.rename_enum_classes(global_names | {self.base_class_name})
         return list(models_by_table_name.values())
 
     def generate_link_model(self, table: Table) -> Model:
@@ -1464,7 +1468,9 @@ class DeclarativeGenerator(TablesGenerator):
                 if singular_name:
                     preferred_name = singular_name
 
-            model.name = self.find_free_name(preferred_name, global_names)
+            model.name = self.find_free_name(
+                preferred_name, global_names, (self.base_class_name,)
+            )
 
             # Fill in the names for column attributes. One named like a module used in
             # the annotations of this class (uuid, datetime, decimal) would shadow it
@@ -2060,6 +2066,7 @@ class SQLModelGenerator(DeclarativeGenerator):
     def collect_imports_for_model(self, model: Model) -> None:
         super(DeclarativeGenerator, self).collect_imports_for_model(model)
         if isinstance(model, ModelClass):
+            self.add_import(Column)
             for column_attr in model.columns:
                 if column_attr.column.nullable:
                     self.add_literal_import("typing", "Optional")

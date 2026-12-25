@@ -44,7 +44,14 @@ def get_compiled_expression(statement: ClauseElement, bind: Engine | Connection)
         # Compiling reflected SQL would replace ":name" with NULL and double any "%"
         return statement.text
 
-    return str(statement.compile(bind, compile_kwargs={"literal_binds": True}))
+    # Compiled the way SQLAlchemy does it for the DDL of constraints and indexes
+    compile_kwargs = {"literal_binds": True, "include_table": False}
+    sql = str(statement.compile(bind, compile_kwargs=compile_kwargs))
+    # Most drivers that take "%s" parameters get every "%" doubled
+    if bind.dialect.identifier_preparer._double_percents:
+        sql = sql.replace("%%", "%")
+
+    return sql
 
 
 def escape_colons(sql: str) -> str:
@@ -175,6 +182,9 @@ def is_single_column_index(index: Index) -> bool:
 
 def is_assumed_autoincrement(column: Column[Any]) -> bool:
     """Tell if SQLAlchemy would autoincrement the column were its flag left out."""
+    if not column.primary_key:
+        return False
+
     table = column.table.to_metadata(MetaData())
     copied_column = table.columns[column.key]
     copied_column.autoincrement = "auto"
