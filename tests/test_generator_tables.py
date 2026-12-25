@@ -542,6 +542,34 @@ check=text("VALUE ~ '^\\\\d{5}$' OR VALUE ~ '^\\\\d{5}-\\\\d{4}$'")), nullable=F
 
 
 @pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_domain_collation(generator: CodeGenerator) -> None:
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column(
+            "code",
+            postgresql.DOMAIN("code", Text(collation="C"), collation="C"),
+        ),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import Column, MetaData, Table, Text
+        from sqlalchemy.dialects.postgresql import DOMAIN
+
+        metadata = MetaData()
+
+
+        t_simple_items = Table(
+            'simple_items', metadata,
+            Column('code', DOMAIN('code', Text(collation='C'), collation='C', not_null=False))
+        )
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
 def test_domain_int(generator: CodeGenerator) -> None:
     Table(
         "simple_items",

@@ -730,7 +730,7 @@ class TablesGenerator(CodeGenerator):
                 continue
 
             rendered_value = self._render_column_type_value(value)
-            if use_kwargs:
+            if use_kwargs or param.kind is Parameter.KEYWORD_ONLY:
                 kwargs[param.name] = rendered_value
             else:
                 args.append(rendered_value)
