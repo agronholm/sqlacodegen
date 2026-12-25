@@ -1264,7 +1264,46 @@ def test_server_default_colon(generator: CodeGenerator) -> None:
 
         t_simple_items = Table(
             'simple_items', metadata,
-            Column('problem', String, server_default=text("':001'"))
+            Column('problem', String, server_default=text("'\\\\:001'"))
+        )
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_colons_and_percent_signs(generator: CodeGenerator) -> None:
+    simple_items = Table(
+        "simple_items",
+        generator.metadata,
+        Column("data", VARCHAR(50), server_default=text("""'{"a":true}'""")),
+        Column("label", VARCHAR(50), Computed("replace(data, ' :x', '')")),
+        Column("qty", INTEGER),
+        CheckConstraint("data <> ' :none'"),
+        CheckConstraint("qty % 5 = 0"),
+    )
+    simple_items.indexes.add(Index("ix_colon", text("replace(data, ':x', '%')")))
+    Index("ix_where", simple_items.c.qty, postgresql_where="data <> ' :x'")
+    Index("ix_where_text", simple_items.c.qty, sqlite_where=text("data <> ' :x'"))
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import CheckConstraint, Column, Computed, Index, Integer, \
+MetaData, String, Table, text
+
+        metadata = MetaData()
+
+
+        t_simple_items = Table(
+            'simple_items', metadata,
+            Column('data', String(50), server_default=text('\\'{"a"\\\\:true}\\'')),
+            Column('label', String(50), Computed("replace(data, ' \\\\:x', '')")),
+            Column('qty', Integer),
+            CheckConstraint("data <> ' \\\\:none'"),
+            CheckConstraint('qty % 5 = 0'),
+            Index('ix_colon', text("replace(data, '\\\\:x', '%')")),
+            Index('ix_where', 'qty', postgresql_where="data <> ' \\\\:x'"),
+            Index('ix_where_text', 'qty', sqlite_where=text("data <> ' \\\\:x'"))
         )
         """,
     )

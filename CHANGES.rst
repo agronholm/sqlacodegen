@@ -22,6 +22,12 @@ Version history
   ``postgresql_where`` or ``postgresql_using``. A partial unique index was then generated
   as ``unique=True``, for all rows
   (`#515 <https://github.com/agronholm/sqlacodegen/pull/515>`_; PR by @DaniilPak)
+- Fixed SQL text changing between the database and the generated models. A colon before a
+  word, as in the default ``'{"a":true}'``, became a bind parameter that ``create_all``
+  replaced with ``NULL``, and a percent sign in a ``CHECK`` constraint was doubled on
+  PostgreSQL and MySQL
+  (`#514 <https://github.com/agronholm/sqlacodegen/pull/514>`_; PR by @draarivpatel-ui,
+  revised by @sheinbergon)
 
 **5.0.1**
 

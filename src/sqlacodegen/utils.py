@@ -8,6 +8,7 @@ from typing import Any, Literal, cast
 from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.sql import ClauseElement
+from sqlalchemy.sql.compiler import BIND_PARAMS
 from sqlalchemy.sql.elements import TextClause
 from sqlalchemy.sql.schema import (
     CheckConstraint,
@@ -39,7 +40,16 @@ def get_constraint_sort_key(constraint: Constraint) -> str:
 
 def get_compiled_expression(statement: ClauseElement, bind: Engine | Connection) -> str:
     """Return the statement in a form where any placeholders have been filled in."""
+    if isinstance(statement, TextClause):
+        # Compiling reflected SQL would replace ":name" with NULL and double any "%"
+        return statement.text
+
     return str(statement.compile(bind, compile_kwargs={"literal_binds": True}))
+
+
+def escape_colons(sql: str) -> str:
+    """Escape the colons that ``text()`` would take for the start of a bind parameter."""
+    return BIND_PARAMS.sub(r"\\\g<0>", sql)
 
 
 def get_common_fk_constraints(
