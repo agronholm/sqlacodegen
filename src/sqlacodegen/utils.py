@@ -8,6 +8,7 @@ from typing import Any, Literal, cast
 from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.sql import ClauseElement
+from sqlalchemy.sql.compiler import BIND_PARAMS
 from sqlalchemy.sql.elements import TextClause
 from sqlalchemy.sql.schema import (
     CheckConstraint,
@@ -21,8 +22,6 @@ from sqlalchemy.sql.schema import (
 )
 
 _re_postgresql_nextval_sequence = re.compile(r"nextval\('(.+)'::regclass\)")
-# The same text that SQLAlchemy's text() replaces, except for the name itself
-_re_bind_parameter = re.compile(r"(?<![:\w\\]):(?=\w+(?![:\w]))")
 _re_postgresql_sequence_delimiter = re.compile(r'(.*?)([."]|$)')
 
 
@@ -50,7 +49,7 @@ def get_compiled_expression(statement: ClauseElement, bind: Engine | Connection)
 
 def escape_colons(sql: str) -> str:
     """Escape the colons that ``text()`` would take for the start of a bind parameter."""
-    return _re_bind_parameter.sub(r"\\:", sql)
+    return BIND_PARAMS.sub(r"\\\g<0>", sql)
 
 
 def get_common_fk_constraints(
