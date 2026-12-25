@@ -159,7 +159,6 @@ def is_single_column_index(index: Index) -> bool:
         len(exprs) == 1
         and isinstance(exprs[0], Column)
         and uses_default_name(index)
-        # Options such as postgresql_where or postgresql_using would be lost
         and not any(isinstance(v, ClauseElement) or v for v in index.kwargs.values())
     )
 

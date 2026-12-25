@@ -825,7 +825,6 @@ def test_partial_indexes(generator: CodeGenerator) -> None:
         Column("email", VARCHAR),
         Column("deleted_at", VARCHAR),
     )
-    # SQLite reflects the condition as text(), PostgreSQL and SQL Server as a string
     Index("ix_id_email", users.c.id, users.c.email, sqlite_where=text("id > 0"))
     # These are the names index=True would give
     Index(

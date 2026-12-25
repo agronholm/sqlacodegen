@@ -447,7 +447,6 @@ class TablesGenerator(CodeGenerator):
             for expr in cast(list[Any], index.expressions)
         ]
         kwargs: dict[str, Any] = {
-            # The condition of a partial index is reflected as text() on SQLite
             key: self._render_column_type_value(value)
             for key, value in sorted(index.kwargs.items(), key=lambda item: item[0])
             if value not in ([], {})
