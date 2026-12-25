@@ -155,7 +155,16 @@ def uses_default_name(constraint: Constraint | Index) -> bool:
 def is_single_column_index(index: Index) -> bool:
     """Tell if the index can be rendered as ``index=True`` on its only column."""
     exprs = index.expressions
-    return len(exprs) == 1 and isinstance(exprs[0], Column) and uses_default_name(index)
+    # Options such as postgresql_where or postgresql_using would be lost
+    has_options = any(
+        isinstance(value, ClauseElement) or value for value in index.kwargs.values()
+    )
+    return (
+        len(exprs) == 1
+        and isinstance(exprs[0], Column)
+        and not has_options
+        and uses_default_name(index)
+    )
 
 
 def is_assumed_autoincrement(column: Column[Any]) -> bool:
