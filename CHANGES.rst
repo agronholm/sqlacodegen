@@ -3,6 +3,10 @@ Version history
 
 **UNRELEASED**
 
+- Fixed a column of a joined inheritance subclass being merged with a column of the
+  same name in the parent class, so that updating it overwrote the parent column too.
+  The attribute of the subclass now gets a ``_`` suffix
+  (`#517 <https://github.com/agronholm/sqlacodegen/pull/517>`_; PR by @M-Colley)
 - Fixed a model class getting the same name as a generated enum class and replacing it,
   which could make the generated module fail with ``TypeError`` on import. The enum
   class now gets an ``Enum`` suffix
