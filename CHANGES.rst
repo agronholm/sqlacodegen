@@ -3,6 +3,10 @@ Version history
 
 **UNRELEASED**
 
+- Fixed a ``DOMAIN`` type with a collation, such as a domain over ``text``, being
+  rendered with a positional ``collation`` argument, which raised ``TypeError`` on
+  import
+  (`#516 <https://github.com/agronholm/sqlacodegen/pull/516>`_; PR by @M-Colley)
 - Fixed a model class getting the same name as a generated enum class and replacing it,
   which could make the generated module fail with ``TypeError`` on import. The enum
   class now gets an ``Enum`` suffix
