@@ -245,6 +245,8 @@ class TablesGenerator(CodeGenerator):
     def collect_imports_for_model(self, model: Model) -> None:
         if model.__class__ is Model:
             self.add_import(Table)
+            if model.table.c:
+                self.add_import(Column)
 
         for column in model.table.c:
             self.collect_imports_for_column(column)
@@ -1193,6 +1195,10 @@ class DeclarativeGenerator(TablesGenerator):
     def collect_imports_for_model(self, model: Model) -> None:
         super().collect_imports_for_model(model)
         if isinstance(model, ModelClass):
+            # Rendering the annotations imports what they use (Optional, Any)
+            for column_attr in model.columns:
+                self.render_column_python_type(column_attr.column)
+
             if model.relationships:
                 self.add_literal_import("sqlalchemy.orm", "relationship")
 
@@ -2060,6 +2066,7 @@ class SQLModelGenerator(DeclarativeGenerator):
     def collect_imports_for_model(self, model: Model) -> None:
         super(DeclarativeGenerator, self).collect_imports_for_model(model)
         if isinstance(model, ModelClass):
+            self.add_import(Column)
             for column_attr in model.columns:
                 if column_attr.column.nullable:
                     self.add_literal_import("typing", "Optional")

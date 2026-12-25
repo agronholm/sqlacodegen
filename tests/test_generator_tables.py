@@ -318,7 +318,7 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         generator.metadata,
         Column("id", INTEGER, primary_key=True),
         Column("status", SAEnum("active", "inactive", "pending", name="status_enum")),
-        Column("kind", SAEnum("a", "b", name="table")),
+        Column("kind", SAEnum("a", "b", name="column")),
     )
     Table(
         "accounts",
@@ -337,15 +337,15 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         metadata = MetaData()
 
 
+        class ColumnEnum(str, enum.Enum):
+            A = 'a'
+            B = 'b'
+
+
         class StatusEnum(str, enum.Enum):
             ACTIVE = 'active'
             INACTIVE = 'inactive'
             PENDING = 'pending'
-
-
-        class TableEnum(str, enum.Enum):
-            A = 'a'
-            B = 'b'
 
 
         t_accounts = Table(
@@ -358,7 +358,7 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
             'users', metadata,
             Column('id', Integer, primary_key=True),
             Column('status', Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum')),
-            Column('kind', Enum(TableEnum, values_callable=lambda cls: [member.value for member in cls], name='table'))
+            Column('kind', Enum(ColumnEnum, values_callable=lambda cls: [member.value for member in cls], name='column'))
         )
         """,
     )

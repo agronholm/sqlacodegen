@@ -31,8 +31,9 @@ Version history
 - Fixed two regressions of 5.0.1: an index with a sorted column, such as ``DESC``, lost
   the quotes around a column name that only the database reserves, such as ``window`` on
   PostgreSQL, and code generation took several times longer for tables with many integer
-  columns. Also fixed an enum class named like an import, such as ``Table``, and a model
-  or enum class named ``Base``, replacing what they were named like
+  columns. Also fixed more names that replaced what they were named like: an enum class
+  named like an import in the tables generator, such as ``Table``, a model or enum class
+  named ``Base``, and a class or column attribute named ``Column`` or ``Optional``
   (`#520 <https://github.com/agronholm/sqlacodegen/pull/520>`_; PR by @sheinbergon)
 
 **5.0.1**
