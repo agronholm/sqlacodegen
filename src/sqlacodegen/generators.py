@@ -1459,7 +1459,27 @@ class DeclarativeGenerator(TablesGenerator):
                 for column_attr in model.columns
             )
             annotation_modules = set(re.findall(r"(?<![\w.])(\w+)\.", annotations))
+            # A subclass shares its attribute namespace with its parent classes. Only
+            # a join column may reuse the attribute name of the column it refers to
             local_names: set[str] = set()
+            classes = [model]
+            while (parent := classes[-1].parent_class) and parent not in classes:
+                local_names.update(attr.name for attr in parent.columns)
+                local_names.update(attr.name for attr in parent.relationships)
+                classes.append(parent)
+
+            if model.parent_class:
+                joined_columns = {
+                    fk.column
+                    for fk in model.table.foreign_keys
+                    if fk.parent.primary_key and fk.parent.name == fk.column.name
+                }
+                local_names.difference_update(
+                    attr.name
+                    for attr in model.parent_class.columns
+                    if attr.column in joined_columns
+                )
+
             for column_attr in model.columns:
                 self.generate_column_attr_name(
                     column_attr, global_names, local_names | annotation_modules

@@ -1851,6 +1851,85 @@ def test_joined_inheritance_same_table_name(generator: CodeGenerator) -> None:
     )
 
 
+def test_joined_inheritance_same_column_name(generator: CodeGenerator) -> None:
+    Table(
+        "person",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("name", VARCHAR),
+    )
+    Table(
+        "employee",
+        generator.metadata,
+        Column("id", INTEGER, ForeignKey("person.id"), primary_key=True),
+        Column("name", VARCHAR),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from typing import Optional
+
+        from sqlalchemy import ForeignKey, Integer, String
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class Person(Base):
+            __tablename__ = 'person'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            name: Mapped[Optional[str]] = mapped_column(String)
+
+
+        class Employee(Person):
+            __tablename__ = 'employee'
+
+            id: Mapped[int] = mapped_column(ForeignKey('person.id'), primary_key=True)
+            name_: Mapped[Optional[str]] = mapped_column('name', String)
+        """,
+    )
+
+
+def test_joined_inheritance_renamed_join_column(generator: CodeGenerator) -> None:
+    Table(
+        "person",
+        generator.metadata,
+        Column("metadata", INTEGER, primary_key=True),
+    )
+    Table(
+        "employee",
+        generator.metadata,
+        Column("metadata", INTEGER, ForeignKey("person.metadata"), primary_key=True),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import ForeignKey, Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+        class Base(DeclarativeBase):
+            pass
+
+
+        class Person(Base):
+            __tablename__ = 'person'
+
+            metadata_: Mapped[int] = mapped_column('metadata', Integer, primary_key=True)
+
+
+        class Employee(Person):
+            __tablename__ = 'employee'
+
+            metadata_: Mapped[int] = mapped_column('metadata', \
+ForeignKey('person.metadata'), primary_key=True)
+        """,
+    )
+
+
 @pytest.mark.parametrize("generator", [["use_inflect"]], indirect=True)
 def test_use_inflect(generator: CodeGenerator) -> None:
     Table("simple_items", generator.metadata, Column("id", INTEGER, primary_key=True))
