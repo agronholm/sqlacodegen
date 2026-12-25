@@ -831,7 +831,7 @@ def test_partial_indexes(generator: CodeGenerator) -> None:
     Index(
         "ix_email", users.c.email, unique=True, sqlite_where=text("deleted_at IS NULL")
     )
-    Index("ix_id", users.c.id, postgresql_where="(deleted_at IS NULL)")
+    Index("ix_id", users.c.id, postgresql_using="hash", postgresql_where="(id > 0)")
     Index("ix_deleted_at", users.c.deleted_at, postgresql_include=[])
 
     validate_code(
@@ -848,31 +848,8 @@ def test_partial_indexes(generator: CodeGenerator) -> None:
             Column('email', String),
             Column('deleted_at', String, index=True),
             Index('ix_email', 'email', sqlite_where=text('deleted_at IS NULL'), unique=True),
-            Index('ix_id', 'id', postgresql_where='(deleted_at IS NULL)'),
+            Index('ix_id', 'id', postgresql_using='hash', postgresql_where='(id > 0)'),
             Index('ix_id_email', 'id', 'email', sqlite_where=text('id > 0'))
-        )
-        """,
-    )
-
-
-def test_index_method(generator: CodeGenerator) -> None:
-    docs = Table("docs", generator.metadata, Column("data", postgresql.JSONB))
-    # ix_data is the name index=True would give
-    Index("ix_data", docs.c.data, postgresql_using="gin")
-
-    validate_code(
-        generator.generate(),
-        """\
-        from sqlalchemy import Column, Index, MetaData, Table
-        from sqlalchemy.dialects.postgresql import JSONB
-
-        metadata = MetaData()
-
-
-        t_docs = Table(
-            'docs', metadata,
-            Column('data', JSONB),
-            Index('ix_data', 'data', postgresql_using='gin')
         )
         """,
     )
