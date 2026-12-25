@@ -452,12 +452,10 @@ class TablesGenerator(CodeGenerator):
             for expr in cast(list[Any], index.expressions)
         ]
         kwargs: dict[str, Any] = {
-            # A condition given as a string (postgresql_where) goes through text() too
-            key: self._render_column_type_value(
-                escape_colons(value)
-                if isinstance(value, str) and key.endswith("_where")
-                else value
-            )
+            # A condition given as a string goes through text() too
+            key: repr(escape_colons(value))
+            if isinstance(value, str) and key.endswith("_where")
+            else self._render_column_type_value(value)
             for key, value in sorted(index.kwargs.items(), key=lambda item: item[0])
             if value not in ([], {})
         }
