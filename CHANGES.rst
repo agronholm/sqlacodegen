@@ -3,6 +3,9 @@ Version history
 
 **UNRELEASED**
 
+- Fixed enum types and tables with a hyphen, a space or a leading digit in their name
+  giving an enum class name that raised ``SyntaxError``
+  (`#518 <https://github.com/agronholm/sqlacodegen/pull/518>`_; PR by @M-Colley)
 - Fixed a model class getting the same name as a generated enum class and replacing it,
   which could make the generated module fail with ``TypeError`` on import. The enum
   class now gets an ``Enum`` suffix
@@ -14,6 +17,11 @@ Version history
   is then reflected without its name, so its tables are generated without a schema
   (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_; PR by
   @jayhemnani9910)
+- Fixed partial indexes making the generated module fail with ``SyntaxError`` on SQLite,
+  and single-column indexes with a default name losing their options, such as
+  ``postgresql_where`` or ``postgresql_using``. A partial unique index was then generated
+  as ``unique=True``, for all rows
+  (`#515 <https://github.com/agronholm/sqlacodegen/pull/515>`_; PR by @DaniilPak)
 - Fixed SQL text changing between the database and the generated models. A colon before a
   word, as in the default ``'{"a":true}'``, became a bind parameter that ``create_all``
   replaced with ``NULL``, and a percent sign in a ``CHECK`` constraint was doubled on

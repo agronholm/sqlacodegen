@@ -282,7 +282,9 @@ class TablesGenerator(CodeGenerator):
         if isinstance(constraint, Index):
             if not is_single_column_index(constraint):
                 self.add_literal_import("sqlalchemy", "Index")
-            if any(not isinstance(expr, Column) for expr in constraint.expressions):
+            if any(
+                not isinstance(expr, Column) for expr in constraint.expressions
+            ) or any(isinstance(val, TextClause) for val in constraint.kwargs.values()):
                 self.add_literal_import("sqlalchemy", "text")
         elif isinstance(constraint, PrimaryKeyConstraint):
             if not uses_default_name(constraint):
@@ -449,11 +451,13 @@ class TablesGenerator(CodeGenerator):
             )
             for expr in cast(list[Any], index.expressions)
         ]
-        kwargs = {
+        kwargs: dict[str, Any] = {
             # A condition given as a string (postgresql_where) goes through text() too
-            key: repr(escape_colons(value) if key.endswith("_where") else value)
-            if isinstance(value, str)
-            else value
+            key: self._render_column_type_value(
+                escape_colons(value)
+                if isinstance(value, str) and key.endswith("_where")
+                else value
+            )
             for key, value in sorted(index.kwargs.items(), key=lambda item: item[0])
             if value not in ([], {})
         }
@@ -896,7 +900,8 @@ class TablesGenerator(CodeGenerator):
 
     def _enum_name_to_class_name(self, enum_name: str) -> str:
         """Convert a database enum name to a Python class name (PascalCase)."""
-        return "".join(part.capitalize() for part in enum_name.split("_") if part)
+        name = _re_invalid_identifier.sub("_", enum_name)
+        return "".join(part.capitalize() for part in name.split("_") if part)
 
     def _create_enum_class(self, enum_name: str, values: list[str]) -> str:
         """
@@ -904,7 +909,8 @@ class TablesGenerator(CodeGenerator):
 
         Returns the enum class name to use in generated code.
         """
-        base_name = self._enum_name_to_class_name(enum_name)
+        # A leading digit or a keyword is not a valid class name
+        base_name = self.find_free_name(self._enum_name_to_class_name(enum_name), set())
 
         # Ensure uniqueness
         enum_class_name = base_name
