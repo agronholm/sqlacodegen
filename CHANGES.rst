@@ -28,6 +28,17 @@ Version history
   PostgreSQL and MySQL
   (`#514 <https://github.com/agronholm/sqlacodegen/pull/514>`_; PR by @draarivpatel-ui,
   revised by @sheinbergon)
+- Fixed indexes with a sorted column, such as ``DESC``, making ``create_all`` fail with a
+  syntax error when the column is named with a word that only the database reserves,
+  such as ``window`` on PostgreSQL. The column name lost its quotes (regression in 5.0.1)
+  (`#520 <https://github.com/agronholm/sqlacodegen/pull/520>`_; PR by @sheinbergon)
+- Fixed code generation taking several times longer for tables with many integer columns
+  on PostgreSQL, MySQL and SQL Server (regression in 5.0.1)
+  (`#520 <https://github.com/agronholm/sqlacodegen/pull/520>`_; PR by @sheinbergon)
+- Fixed an enum class named like an import, such as ``Table``, replacing it in the tables
+  generator, and a model or enum class named ``Base`` replacing the declarative base
+  class. The enum class gets an ``Enum`` suffix and the model class an underscore
+  (`#520 <https://github.com/agronholm/sqlacodegen/pull/520>`_; PR by @sheinbergon)
 
 **5.0.1**
 
