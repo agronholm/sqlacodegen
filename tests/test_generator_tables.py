@@ -542,6 +542,8 @@ check=text("VALUE ~ '^\\\\d{5}$' OR VALUE ~ '^\\\\d{5}-\\\\d{4}$'")), nullable=F
 
 
 @pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+# Older SQLAlchemy releases drop the collation when the type is adapted
+@pytest.mark.parametrize("generator", [["keep_dialect_types"]], indirect=True)
 def test_domain_collation(generator: CodeGenerator) -> None:
     Table(
         "simple_items",
