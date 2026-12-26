@@ -6,8 +6,9 @@ Version history
 - Fixed the ``noconstraints`` option keeping foreign keys, which made the generated
   module fail with ``NameError: name 'ForeignKey' is not defined`` or
   ``NoForeignKeysError``. Tables with foreign keys are now generated without them and
-  without relationships
-  (`#521 <https://github.com/agronholm/sqlacodegen/pull/521>`_; PR by @Mikeyp170)
+  without relationships, in alphabetical instead of dependency order
+  (`#521 <https://github.com/agronholm/sqlacodegen/pull/521>`_; PR by @Mikeyp170,
+  revised by @sheinbergon)
 
 **5.0.2**
 

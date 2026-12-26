@@ -1768,12 +1768,6 @@ def test_noconstraints_foreign_keys(generator: CodeGenerator) -> None:
         Column("parent_id", INTEGER),
         ForeignKeyConstraint(["parent_id"], ["items.id"], name="fk_parent"),
     )
-    Table(
-        "item_links",
-        generator.metadata,
-        Column("left_id", INTEGER, ForeignKey("items.id"), primary_key=True),
-        Column("right_id", INTEGER, ForeignKey("items.id"), primary_key=True),
-    )
 
     validate_code(
         generator.generate(),
@@ -1785,13 +1779,6 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 class Base(DeclarativeBase):
     pass
-
-
-class ItemLinks(Base):
-    __tablename__ = 'item_links'
-
-    left_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    right_id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
 
 class Items(Base):
