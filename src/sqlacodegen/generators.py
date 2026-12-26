@@ -198,6 +198,9 @@ class TablesGenerator(CodeGenerator):
 
             if "noconstraints" in self.options:
                 table.constraints.clear()
+                table.foreign_keys.clear()
+                for column in table.columns:
+                    column.foreign_keys.clear()
 
             if "nocomments" in self.options:
                 table.comment = None

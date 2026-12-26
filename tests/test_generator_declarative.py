@@ -1754,6 +1754,61 @@ class SimpleStrings(Base):
     )
 
 
+@pytest.mark.parametrize("generator", [["noconstraints"]], indirect=True)
+def test_noconstraints_foreign_keys(generator: CodeGenerator) -> None:
+    Table(
+        "items",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+    )
+    Table(
+        "special_items",
+        generator.metadata,
+        Column("id", INTEGER, ForeignKey("items.id"), primary_key=True),
+        Column("parent_id", INTEGER),
+        ForeignKeyConstraint(["parent_id"], ["items.id"], name="fk_parent"),
+    )
+    Table(
+        "item_links",
+        generator.metadata,
+        Column("left_id", INTEGER, ForeignKey("items.id"), primary_key=True),
+        Column("right_id", INTEGER, ForeignKey("items.id"), primary_key=True),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+from typing import Optional
+
+from sqlalchemy import Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+class Base(DeclarativeBase):
+    pass
+
+
+class ItemLinks(Base):
+    __tablename__ = 'item_links'
+
+    left_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    right_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class Items(Base):
+    __tablename__ = 'items'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class SpecialItems(Base):
+    __tablename__ = 'special_items'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    parent_id: Mapped[Optional[int]] = mapped_column(Integer)
+""",
+    )
+
+
 def test_joined_inheritance(generator: CodeGenerator) -> None:
     Table(
         "simple_sub_items",
