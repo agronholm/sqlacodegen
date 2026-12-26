@@ -7,6 +7,7 @@ Version history
   module fail with ``NameError: name 'ForeignKey' is not defined`` or
   ``NoForeignKeysError``. Tables with foreign keys are now generated without them and
   without relationships
+  (`#521 <https://github.com/agronholm/sqlacodegen/pull/521>`_; PR by @Mikeyp170)
 
 **5.0.2**
 
