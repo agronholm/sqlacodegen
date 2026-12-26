@@ -905,6 +905,8 @@ def test_option_noconstraints(generator: CodeGenerator) -> None:
     simple_items = Table(
         "simple_items",
         generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("parent_id", INTEGER, ForeignKey("simple_items.id")),
         Column("number", INTEGER),
         CheckConstraint("number > 2"),
     )
@@ -920,6 +922,8 @@ def test_option_noconstraints(generator: CodeGenerator) -> None:
 
         t_simple_items = Table(
             'simple_items', metadata,
+            Column('id', Integer, primary_key=True),
+            Column('parent_id', Integer),
             Column('number', Integer, index=True)
         )
         """,
