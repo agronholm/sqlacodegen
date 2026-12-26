@@ -1,6 +1,14 @@
 Version history
 ===============
 
+**UNRELEASED**
+
+- Fixed the ``noconstraints`` option keeping foreign keys, which made the generated
+  module fail with ``NameError: name 'ForeignKey' is not defined`` or
+  ``NoForeignKeysError``. Tables with foreign keys are now generated without them and
+  without relationships
+  (`#521 <https://github.com/agronholm/sqlacodegen/pull/521>`_; PR by @Mikeyp170)
+
 **5.0.2**
 
 - Fixed enum types and tables with a hyphen, a space or a leading digit in their name

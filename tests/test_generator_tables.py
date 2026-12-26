@@ -15,6 +15,7 @@ from sqlalchemy.schema import (
     Column,
     Computed,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     MetaData,
@@ -921,6 +922,51 @@ def test_option_noconstraints(generator: CodeGenerator) -> None:
         t_simple_items = Table(
             'simple_items', metadata,
             Column('number', Integer, index=True)
+        )
+        """,
+    )
+
+
+@pytest.mark.parametrize("generator", [["noconstraints"]], indirect=True)
+def test_option_noconstraints_foreign_keys(generator: CodeGenerator) -> None:
+    Table(
+        "containers",
+        generator.metadata,
+        Column("id1", INTEGER, primary_key=True),
+        Column("id2", INTEGER, primary_key=True),
+    )
+    Table(
+        "simple_items",
+        generator.metadata,
+        Column("parent_id", INTEGER, ForeignKey("simple_items.id")),
+        Column("id", INTEGER, primary_key=True),
+        Column("container_id1", INTEGER),
+        Column("container_id2", INTEGER),
+        ForeignKeyConstraint(
+            ["container_id1", "container_id2"], ["containers.id1", "containers.id2"]
+        ),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import Column, Integer, MetaData, Table
+
+        metadata = MetaData()
+
+
+        t_containers = Table(
+            'containers', metadata,
+            Column('id1', Integer, primary_key=True),
+            Column('id2', Integer, primary_key=True)
+        )
+
+        t_simple_items = Table(
+            'simple_items', metadata,
+            Column('parent_id', Integer),
+            Column('id', Integer, primary_key=True),
+            Column('container_id1', Integer),
+            Column('container_id2', Integer)
         )
         """,
     )
