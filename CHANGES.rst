@@ -44,6 +44,11 @@ Version history
   named like an import in the tables generator, such as ``Table``, a model or enum class
   named ``Base``, and a class or column attribute named ``Column`` or ``Optional``
   (`#520 <https://github.com/agronholm/sqlacodegen/pull/520>`_; PR by @sheinbergon)
+- Fixed ``CHECK`` constraints other than a plain list of values, such as ``NOT IN``,
+  ``lower(s) IN (...)`` or ``... OR n > 0``, crashing the generator or turning a column
+  into an ``Enum`` or ``Boolean`` that rejects or changes valid values. Such constraints
+  now leave the column type unchanged, and ``''`` in a listed value is read as one quote
+  (`#291 <https://github.com/agronholm/sqlacodegen/issues/291>`_; PR by @M-Colley)
 
 **5.0.1**
 
