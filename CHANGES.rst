@@ -3,11 +3,47 @@ Version history
 
 **UNRELEASED**
 
+- Fixed the ``noconstraints`` option keeping foreign keys, which made the generated
+  module fail with ``NameError: name 'ForeignKey' is not defined`` or
+  ``NoForeignKeysError``. Tables with foreign keys are now generated without them and
+  without relationships, in alphabetical instead of dependency order
+  (`#521 <https://github.com/agronholm/sqlacodegen/pull/521>`_; PR by @Mikeyp170,
+  revised by @sheinbergon)
+
+**5.0.2**
+
+- Fixed enum types and tables with a hyphen, a space or a leading digit in their name
+  giving an enum class name that raised ``SyntaxError``
+  (`#518 <https://github.com/agronholm/sqlacodegen/pull/518>`_; PR by @M-Colley)
 - Fixed a model class getting the same name as a generated enum class and replacing it,
   which could make the generated module fail with ``TypeError`` on import. The enum
   class now gets an ``Enum`` suffix
   (`#512 <https://github.com/agronholm/sqlacodegen/issues/512>`_; PR by @harshajv7981,
   revised by @sheinbergon)
+- Fixed tables of the default schema being generated twice, with and without their
+  schema, when ``--schemas`` lists the default schema and another schema that has a
+  foreign key to it, such as ``--schemas public,shop`` on PostgreSQL. The default schema
+  is then reflected without its name, so its tables are generated without a schema
+  (`#426 <https://github.com/agronholm/sqlacodegen/issues/426>`_; PR by
+  @jayhemnani9910)
+- Fixed partial indexes making the generated module fail with ``SyntaxError`` on SQLite,
+  and single-column indexes with a default name losing their options, such as
+  ``postgresql_where`` or ``postgresql_using``. A partial unique index was then generated
+  as ``unique=True``, for all rows
+  (`#515 <https://github.com/agronholm/sqlacodegen/pull/515>`_; PR by @DaniilPak)
+- Fixed SQL text changing between the database and the generated models. A colon before a
+  word, as in the default ``'{"a":true}'``, became a bind parameter that ``create_all``
+  replaced with ``NULL``, and a percent sign in a ``CHECK`` constraint was doubled on
+  PostgreSQL and MySQL
+  (`#514 <https://github.com/agronholm/sqlacodegen/pull/514>`_; PR by @draarivpatel-ui,
+  revised by @sheinbergon)
+- Fixed two regressions of 5.0.1: an index with a sorted column, such as ``DESC``, lost
+  the quotes around a column name that only the database reserves, such as ``window`` on
+  PostgreSQL, and code generation took several times longer for tables with many integer
+  columns. Also fixed more names that replaced what they were named like: an enum class
+  named like an import in the tables generator, such as ``Table``, a model or enum class
+  named ``Base``, and a class or column attribute named ``Column`` or ``Optional``
+  (`#520 <https://github.com/agronholm/sqlacodegen/pull/520>`_; PR by @sheinbergon)
 - Fixed ``CHECK`` constraints other than a plain list of values, such as ``NOT IN``,
   ``lower(s) IN (...)`` or ``... OR n > 0``, crashing the generator or turning a column
   into an ``Enum`` or ``Boolean`` that rejects or changes valid values. Such constraints

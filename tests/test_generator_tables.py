@@ -241,13 +241,16 @@ def test_json_default(generator: CodeGenerator) -> None:
     )
 
 
+@pytest.mark.parametrize("engine", ["mssql"], indirect=["engine"])
 def test_check_constraint_preserved(generator: CodeGenerator) -> None:
-    Table(
+    table = Table(
         "simple_items",
         generator.metadata,
         Column("enum", VARCHAR(255)),
         CheckConstraint(r"simple_items.enum IN ('A', '\'B', 'C')"),
     )
+    # pymssql takes "%s" parameters without having "%" doubled
+    table.append_constraint(CheckConstraint(table.c.enum.like("%%")))
 
     # Recreate generator with nosyntheticenums option to preserve constraints
     generator = TablesGenerator(
@@ -265,7 +268,8 @@ def test_check_constraint_preserved(generator: CodeGenerator) -> None:
         t_simple_items = Table(
             'simple_items', metadata,
             Column('enum', String(255)),
-            CheckConstraint("simple_items.enum IN ('A', '\\\\'B', 'C')")
+            CheckConstraint("simple_items.enum IN ('A', '\\\\'B', 'C')"),
+            CheckConstraint("enum LIKE '%%'")
         )
         """,
     )
@@ -314,6 +318,7 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         generator.metadata,
         Column("id", INTEGER, primary_key=True),
         Column("status", SAEnum("active", "inactive", "pending", name="status_enum")),
+        Column("kind", SAEnum("a", "b", name="column")),
     )
     Table(
         "accounts",
@@ -332,6 +337,11 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         metadata = MetaData()
 
 
+        class ColumnEnum(str, enum.Enum):
+            A = 'a'
+            B = 'b'
+
+
         class StatusEnum(str, enum.Enum):
             ACTIVE = 'active'
             INACTIVE = 'inactive'
@@ -347,7 +357,8 @@ def test_enum_shared_values(generator: CodeGenerator) -> None:
         t_users = Table(
             'users', metadata,
             Column('id', Integer, primary_key=True),
-            Column('status', Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum'))
+            Column('status', Enum(StatusEnum, values_callable=lambda cls: [member.value for member in cls], name='status_enum')),
+            Column('kind', Enum(ColumnEnum, values_callable=lambda cls: [member.value for member in cls], name='column'))
         )
         """,
     )
@@ -783,14 +794,19 @@ def test_table_name_identifiers(generator: CodeGenerator) -> None:
     )
 
 
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
 def test_expression_indexes(generator: CodeGenerator) -> None:
     users = Table(
         "users",
         generator.metadata,
         Column("id", INTEGER),
         Column("email", VARCHAR),
+        Column("window", INTEGER),
+        Column("pct%", INTEGER),
         Index("ix_email_lower", text("lower(email)"), unique=True),
     )
+    # "window" is reserved in PostgreSQL only
+    Index("ix_window_pct", users.c.window.desc(), users.c["pct%"].desc())
     users.indexes.add(Index("ix_id_email_lower", users.c.id, text("lower(email)")))
     # Sorted the way reflection does it; ix_id is the name index=True would give
     Index("ix_email_id", users.c.email.desc().nulls_last(), users.c.id)
@@ -808,10 +824,50 @@ def test_expression_indexes(generator: CodeGenerator) -> None:
             'users', metadata,
             Column('id', Integer),
             Column('email', String),
+            Column('window', Integer),
+            Column('pct%', Integer),
             Index('ix_email_id', text('email DESC NULLS LAST'), 'id'),
             Index('ix_email_lower', text('lower(email)'), unique=True),
             Index('ix_id', text('id DESC')),
-            Index('ix_id_email_lower', 'id', text('lower(email)'))
+            Index('ix_id_email_lower', 'id', text('lower(email)')),
+            Index('ix_window_pct', text('"window" DESC'), text('"pct%" DESC'))
+        )
+        """,
+    )
+
+
+def test_partial_indexes(generator: CodeGenerator) -> None:
+    users = Table(
+        "users",
+        generator.metadata,
+        Column("id", INTEGER),
+        Column("email", VARCHAR),
+        Column("deleted_at", VARCHAR),
+    )
+    Index("ix_id_email", users.c.id, users.c.email, sqlite_where=text("id > 0"))
+    # These are the names index=True would give
+    Index(
+        "ix_email", users.c.email, unique=True, sqlite_where=text("deleted_at IS NULL")
+    )
+    Index("ix_id", users.c.id, postgresql_using="hash", postgresql_where="(id > 0)")
+    Index("ix_deleted_at", users.c.deleted_at, postgresql_include=[])
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import Column, Index, Integer, MetaData, String, Table, text
+
+        metadata = MetaData()
+
+
+        t_users = Table(
+            'users', metadata,
+            Column('id', Integer),
+            Column('email', String),
+            Column('deleted_at', String, index=True),
+            Index('ix_email', 'email', sqlite_where=text('deleted_at IS NULL'), unique=True),
+            Index('ix_id', 'id', postgresql_using='hash', postgresql_where='(id > 0)'),
+            Index('ix_id_email', 'id', 'email', sqlite_where=text('id > 0'))
         )
         """,
     )
@@ -849,6 +905,8 @@ def test_option_noconstraints(generator: CodeGenerator) -> None:
     simple_items = Table(
         "simple_items",
         generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("parent_id", INTEGER, ForeignKey("simple_items.id")),
         Column("number", INTEGER),
         CheckConstraint("number > 2"),
     )
@@ -864,6 +922,8 @@ def test_option_noconstraints(generator: CodeGenerator) -> None:
 
         t_simple_items = Table(
             'simple_items', metadata,
+            Column('id', Integer, primary_key=True),
+            Column('parent_id', Integer),
             Column('number', Integer, index=True)
         )
         """,
@@ -1227,7 +1287,46 @@ def test_server_default_colon(generator: CodeGenerator) -> None:
 
         t_simple_items = Table(
             'simple_items', metadata,
-            Column('problem', String, server_default=text("':001'"))
+            Column('problem', String, server_default=text("'\\\\:001'"))
+        )
+        """,
+    )
+
+
+@pytest.mark.parametrize("engine", ["postgresql"], indirect=["engine"])
+def test_colons_and_percent_signs(generator: CodeGenerator) -> None:
+    simple_items = Table(
+        "simple_items",
+        generator.metadata,
+        Column("data", VARCHAR(50), server_default=text("""'{"a":true}'""")),
+        Column("label", VARCHAR(50), Computed("replace(data, ' :x', '')")),
+        Column("qty", INTEGER),
+        CheckConstraint("data <> ' :none'"),
+        CheckConstraint("qty % 5 = 0"),
+    )
+    simple_items.indexes.add(Index("ix_colon", text("replace(data, ':x', '%')")))
+    Index("ix_where", simple_items.c.qty, postgresql_where="data <> ' :x'")
+    Index("ix_where_text", simple_items.c.qty, sqlite_where=text("data <> ' :x'"))
+
+    validate_code(
+        generator.generate(),
+        """\
+        from sqlalchemy import CheckConstraint, Column, Computed, Index, Integer, \
+MetaData, String, Table, text
+
+        metadata = MetaData()
+
+
+        t_simple_items = Table(
+            'simple_items', metadata,
+            Column('data', String(50), server_default=text('\\'{"a"\\\\:true}\\'')),
+            Column('label', String(50), Computed("replace(data, ' \\\\:x', '')")),
+            Column('qty', Integer),
+            CheckConstraint("data <> ' \\\\:none'"),
+            CheckConstraint('qty % 5 = 0'),
+            Index('ix_colon', text("replace(data, '\\\\:x', '%')")),
+            Index('ix_where', 'qty', postgresql_where="data <> ' \\\\:x'"),
+            Index('ix_where_text', 'qty', sqlite_where=text("data <> ' \\\\:x'"))
         )
         """,
     )

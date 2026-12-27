@@ -364,6 +364,7 @@ def test_column_named_like_annotation_module(generator: CodeGenerator) -> None:
         "named_uuid",
         generator.metadata,
         Column("id", INTEGER, primary_key=True),
+        Column("Column", INTEGER, nullable=False),
         Column("uuid", Uuid, nullable=False),
     )
 
@@ -379,6 +380,8 @@ def test_column_named_like_annotation_module(generator: CodeGenerator) -> None:
                 __tablename__ = 'named_uuid'
 
                 id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+                Column_: int = Field(sa_column=Column('Column', Integer, \
+nullable=False))
                 uuid_: uuid.UUID = Field(sa_column=Column('uuid', Uuid, \
 nullable=False))
         """,

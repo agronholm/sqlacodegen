@@ -57,6 +57,7 @@ from .models import (
 )
 from .utils import (
     decode_postgresql_sequence,
+    escape_colons,
     get_column_names,
     get_common_fk_constraints,
     get_compiled_expression,
@@ -204,6 +205,9 @@ class TablesGenerator(CodeGenerator):
 
             if "noconstraints" in self.options:
                 table.constraints.clear()
+                table.foreign_keys.clear()
+                for column in table.columns:
+                    column.foreign_keys.clear()
 
             if "nocomments" in self.options:
                 table.comment = None
@@ -251,6 +255,8 @@ class TablesGenerator(CodeGenerator):
     def collect_imports_for_model(self, model: Model) -> None:
         if model.__class__ is Model:
             self.add_import(Table)
+            if model.table.c:
+                self.add_import(Column)
 
         for column in model.table.c:
             self.collect_imports_for_column(column)
@@ -288,7 +294,9 @@ class TablesGenerator(CodeGenerator):
         if isinstance(constraint, Index):
             if not is_single_column_index(constraint):
                 self.add_literal_import("sqlalchemy", "Index")
-            if any(not isinstance(expr, Column) for expr in constraint.expressions):
+            if any(
+                not isinstance(expr, Column) for expr in constraint.expressions
+            ) or any(isinstance(val, TextClause) for val in constraint.kwargs.values()):
                 self.add_literal_import("sqlalchemy", "text")
         elif isinstance(constraint, PrimaryKeyConstraint):
             if not uses_default_name(constraint):
@@ -380,7 +388,17 @@ class TablesGenerator(CodeGenerator):
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
 
+        self.rename_enum_classes(global_names)
         return models
+
+    def rename_enum_classes(self, global_names: set[str]) -> None:
+        """Give enum classes that conflict with imports or models an "Enum" suffix."""
+        for name in sorted(global_names & self.enum_values.keys()):
+            renamed = self.find_free_name(name + "Enum", global_names, self.enum_values)
+            self.enum_values[renamed] = self.enum_values.pop(name)
+            for key, value in self.enum_classes.items():
+                if value == name:
+                    self.enum_classes[key] = renamed
 
     def generate_model_name(self, model: Model, global_names: set[str]) -> None:
         preferred_name = f"t_{model.table.name}"
@@ -446,13 +464,15 @@ class TablesGenerator(CodeGenerator):
             repr(expr.name)
             if isinstance(expr, Column)
             else render_callable(
-                "text",
-                repr(str(expr.compile(compile_kwargs={"include_table": False}))),
+                "text", repr(escape_colons(get_compiled_expression(expr, self.bind)))
             )
             for expr in cast(list[Any], index.expressions)
         ]
-        kwargs = {
-            key: repr(value) if isinstance(value, str) else value
+        kwargs: dict[str, Any] = {
+            # A condition given as a string goes through text() too
+            key: repr(escape_colons(value))
+            if isinstance(value, str) and key.endswith("_where")
+            else self._render_column_type_value(value)
             for key, value in sorted(index.kwargs.items(), key=lambda item: item[0])
             if value not in ([], {})
         }
@@ -542,10 +562,11 @@ class TablesGenerator(CodeGenerator):
 
         if isinstance(column.server_default, DefaultClause):
             kwargs["server_default"] = render_callable(
-                "text", repr(cast(TextClause, column.server_default.arg).text)
+                "text",
+                repr(escape_colons(cast(TextClause, column.server_default.arg).text)),
             )
         elif isinstance(column.server_default, Computed):
-            expression = str(column.server_default.sqltext)
+            expression = escape_colons(str(column.server_default.sqltext))
 
             computed_kwargs = {}
             if column.server_default.persisted is not None:
@@ -608,7 +629,7 @@ class TablesGenerator(CodeGenerator):
 
         if isinstance(value, TextClause):
             self.add_literal_import("sqlalchemy", "text")
-            return render_callable("text", repr(value.text))
+            return render_callable("text", repr(escape_colons(value.text)))
 
         return repr(value)
 
@@ -802,7 +823,8 @@ class TablesGenerator(CodeGenerator):
             ]
             add_fk_options(local_columns, remote_columns)
         elif isinstance(constraint, CheckConstraint):
-            args.append(repr(get_compiled_expression(constraint.sqltext, self.bind)))
+            sqltext = get_compiled_expression(constraint.sqltext, self.bind)
+            args.append(repr(escape_colons(sqltext)))
         elif isinstance(constraint, (UniqueConstraint, PrimaryKeyConstraint)):
             args.extend(repr(col.name) for col in constraint.columns)
         else:
@@ -893,7 +915,8 @@ class TablesGenerator(CodeGenerator):
 
     def _enum_name_to_class_name(self, enum_name: str) -> str:
         """Convert a database enum name to a Python class name (PascalCase)."""
-        return "".join(part.capitalize() for part in enum_name.split("_") if part)
+        name = _re_invalid_identifier.sub("_", enum_name)
+        return "".join(part.capitalize() for part in name.split("_") if part)
 
     def _create_enum_class(self, enum_name: str, values: list[str]) -> str:
         """
@@ -901,7 +924,8 @@ class TablesGenerator(CodeGenerator):
 
         Returns the enum class name to use in generated code.
         """
-        base_name = self._enum_name_to_class_name(enum_name)
+        # A leading digit or a keyword is not a valid class name
+        base_name = self.find_free_name(self._enum_name_to_class_name(enum_name), set())
 
         # Ensure uniqueness
         enum_class_name = base_name
@@ -1182,6 +1206,10 @@ class DeclarativeGenerator(TablesGenerator):
     def collect_imports_for_model(self, model: Model) -> None:
         super().collect_imports_for_model(model)
         if isinstance(model, ModelClass):
+            # Rendering the annotations imports what they use (Optional, Any)
+            for column_attr in model.columns:
+                self.render_column_python_type(column_attr.column)
+
             if model.relationships:
                 self.add_literal_import("sqlalchemy.orm", "relationship")
 
@@ -1269,14 +1297,7 @@ class DeclarativeGenerator(TablesGenerator):
             self.generate_model_name(model, global_names)
             global_names.add(model.name)
 
-        # Enum classes that conflict with imports or models get an "Enum" suffix
-        for name in sorted(global_names & self.enum_values.keys()):
-            renamed = self.find_free_name(name + "Enum", global_names, self.enum_values)
-            self.enum_values[renamed] = self.enum_values.pop(name)
-            for key, value in self.enum_classes.items():
-                if value == name:
-                    self.enum_classes[key] = renamed
-
+        self.rename_enum_classes(global_names | {self.base_class_name})
         return list(models_by_table_name.values())
 
     def generate_link_model(self, table: Table) -> Model:
@@ -1458,7 +1479,9 @@ class DeclarativeGenerator(TablesGenerator):
                 if singular_name:
                     preferred_name = singular_name
 
-            model.name = self.find_free_name(preferred_name, global_names)
+            model.name = self.find_free_name(
+                preferred_name, global_names, (self.base_class_name,)
+            )
 
             # Fill in the names for column attributes. One named like a module used in
             # the annotations of this class (uuid, datetime, decimal) would shadow it
@@ -2054,6 +2077,7 @@ class SQLModelGenerator(DeclarativeGenerator):
     def collect_imports_for_model(self, model: Model) -> None:
         super(DeclarativeGenerator, self).collect_imports_for_model(model)
         if isinstance(model, ModelClass):
+            self.add_import(Column)
             for column_attr in model.columns:
                 if column_attr.column.nullable:
                     self.add_literal_import("typing", "Optional")

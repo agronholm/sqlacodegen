@@ -8,6 +8,7 @@ from typing import Any, Literal, cast
 from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.sql import ClauseElement
+from sqlalchemy.sql.compiler import BIND_PARAMS
 from sqlalchemy.sql.elements import TextClause
 from sqlalchemy.sql.schema import (
     CheckConstraint,
@@ -39,7 +40,23 @@ def get_constraint_sort_key(constraint: Constraint) -> str:
 
 def get_compiled_expression(statement: ClauseElement, bind: Engine | Connection) -> str:
     """Return the statement in a form where any placeholders have been filled in."""
-    return str(statement.compile(bind, compile_kwargs={"literal_binds": True}))
+    if isinstance(statement, TextClause):
+        # Compiling reflected SQL would replace ":name" with NULL and double any "%"
+        return statement.text
+
+    # Compiled the way SQLAlchemy does it for the DDL of constraints and indexes
+    compile_kwargs = {"literal_binds": True, "include_table": False}
+    sql = str(statement.compile(bind, compile_kwargs=compile_kwargs))
+    # Most drivers that take "%s" parameters get every "%" doubled
+    if bind.dialect.identifier_preparer._double_percents:
+        sql = sql.replace("%%", "%")
+
+    return sql
+
+
+def escape_colons(sql: str) -> str:
+    """Escape the colons that ``text()`` would take for the start of a bind parameter."""
+    return BIND_PARAMS.sub(r"\\\g<0>", sql)
 
 
 def get_common_fk_constraints(
@@ -155,11 +172,19 @@ def uses_default_name(constraint: Constraint | Index) -> bool:
 def is_single_column_index(index: Index) -> bool:
     """Tell if the index can be rendered as ``index=True`` on its only column."""
     exprs = index.expressions
-    return len(exprs) == 1 and isinstance(exprs[0], Column) and uses_default_name(index)
+    return (
+        len(exprs) == 1
+        and isinstance(exprs[0], Column)
+        and uses_default_name(index)
+        and not any(isinstance(v, ClauseElement) or v for v in index.kwargs.values())
+    )
 
 
 def is_assumed_autoincrement(column: Column[Any]) -> bool:
     """Tell if SQLAlchemy would autoincrement the column were its flag left out."""
+    if not column.primary_key:
+        return False
+
     table = column.table.to_metadata(MetaData())
     copied_column = table.columns[column.key]
     copied_column.autoincrement = "auto"
