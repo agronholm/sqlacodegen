@@ -2036,6 +2036,41 @@ class SQLModelGenerator(DeclarativeGenerator):
         model.columns = [ColumnAttribute(model, column) for column in table.c]
         return model
 
+    def _fix_field_name(
+        self, name: str, global_names: set[str], local_names: set[str]
+    ) -> str:
+        # Pydantic rejects field names that start with an underscore
+        if name.startswith("_"):
+            name = name.lstrip("_")
+            if not name or name[0].isdigit():
+                name = f"field_{name}" if name else "field"
+
+            name = self.find_free_name(name, global_names, local_names)
+
+        return name
+
+    def generate_column_attr_name(
+        self,
+        column_attr: ColumnAttribute,
+        global_names: set[str],
+        local_names: set[str],
+    ) -> None:
+        super().generate_column_attr_name(column_attr, global_names, local_names)
+        column_attr.name = self._fix_field_name(
+            column_attr.name, global_names, local_names
+        )
+
+    def generate_relationship_name(
+        self,
+        relationship: RelationshipAttribute,
+        global_names: set[str],
+        local_names: set[str],
+    ) -> None:
+        super().generate_relationship_name(relationship, global_names, local_names)
+        relationship.name = self._fix_field_name(
+            relationship.name, global_names, local_names
+        )
+
     def generate_models(self) -> list[Model]:
         models = super().generate_models()
 
