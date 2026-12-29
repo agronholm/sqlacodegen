@@ -3,6 +3,10 @@ Version history
 
 **UNRELEASED**
 
+- Fixed the ``sqlmodels`` generator emitting invalid Pydantic field names for columns
+  and relationships whose name starts with an underscore or a digit, such as ``_id`` or
+  ``4test``, which made the generated module fail to import
+  (`#522 <https://github.com/agronholm/sqlacodegen/pull/522>`_; PR by @deadmigisnow)
 - Fixed the ``noconstraints`` option keeping foreign keys, which made the generated
   module fail with ``NameError: name 'ForeignKey' is not defined`` or
   ``NoForeignKeysError``. Tables with foreign keys are now generated without them and

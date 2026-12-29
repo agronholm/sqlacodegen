@@ -8,6 +8,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.schema import (
     CheckConstraint,
     Column,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     MetaData,
@@ -913,5 +914,66 @@ def test_joined_inheritance(generator: CodeGenerator) -> None:
             data3: Optional[int] = Field(default=None, sa_column=Column('data3', Integer))
 
             joined_items: 'JoinedItems' = Relationship(back_populates='joined_sub_items')
+        """,
+    )
+
+
+def test_invalid_field_names(generator: CodeGenerator) -> None:
+    Table(
+        "odd_names",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("_hidden", VARCHAR(20)),
+        Column("__dunder", INTEGER),
+        Column("4test", INTEGER),
+        Column("def", INTEGER),
+        Column("_", INTEGER),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from typing import Optional
+
+        from sqlalchemy import Column, Integer, String
+        from sqlmodel import Field, SQLModel
+
+        class OddNames(SQLModel, table=True):
+            __tablename__ = 'odd_names'
+
+            id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+            hidden: Optional[str] = Field(default=None, sa_column=Column('_hidden', String(20)))
+            dunder: Optional[int] = Field(default=None, sa_column=Column('__dunder', Integer))
+            field_4test: Optional[int] = Field(default=None, sa_column=Column('4test', Integer))
+            def_: Optional[int] = Field(default=None, sa_column=Column('def', Integer))
+            field: Optional[int] = Field(default=None, sa_column=Column('_', Integer))
+        """,
+    )
+
+
+def test_relationship_name_from_underscore_fk(generator: CodeGenerator) -> None:
+    Table(
+        "odd_fk_nodes",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("_parent_id", INTEGER, ForeignKey("odd_fk_nodes.id")),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        from typing import Optional
+
+        from sqlalchemy import Column, ForeignKey, Integer
+        from sqlmodel import Field, Relationship, SQLModel
+
+        class OddFkNodes(SQLModel, table=True):
+            __tablename__ = 'odd_fk_nodes'
+
+            id: int = Field(sa_column=Column('id', Integer, primary_key=True))
+            parent_id: Optional[int] = Field(default=None, sa_column=Column('_parent_id', ForeignKey('odd_fk_nodes.id')))
+
+            parent: Optional['OddFkNodes'] = Relationship(back_populates='parent_reverse', sa_relationship_kwargs={'remote_side': '[OddFkNodes.id]'})
+            parent_reverse: list['OddFkNodes'] = Relationship(back_populates='parent', sa_relationship_kwargs={'remote_side': '[OddFkNodes.parent_id]'})
         """,
     )
