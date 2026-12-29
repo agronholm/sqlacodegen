@@ -974,20 +974,9 @@ class TablesGenerator(CodeGenerator):
             # Upper case names can't tell values apart that differ only in case
             keep_case = len({value.upper() for value in values}) < len(set(values))
             for value in values:
-                # Unescape SQL escape sequences (e.g., \' -> ')
-                # The value from the CHECK constraint has SQL escaping
-                unescaped_value = value.replace("\\'", "'").replace("\\\\", "\\")
-
-                member_name = self._enum_member_name(
-                    unescaped_value, used_names, keep_case
-                )
+                member_name = self._enum_member_name(value, used_names, keep_case)
                 used_names.add(member_name)
-                #
-                # # Re-escape for Python string literal
-                # python_escaped = unescaped_value.replace("\\", "\\\\").replace(
-                #     "'", "\\'"
-                # )
-                members.append(f"    {member_name} = {unescaped_value!r}")
+                members.append(f"    {member_name} = {value!r}")
 
             enum_def = f"class {enum_class_name}(str, enum.Enum):\n" + "\n".join(
                 members
@@ -1035,7 +1024,12 @@ class TablesGenerator(CodeGenerator):
                     if isinstance(table.c[colname].type, String) and not isinstance(
                         table.c[colname].type, Enum
                     ):
-                        options = _re_enum_item.findall(items)
+                        # Only CHECK literals contain SQL escapes. Reflected Enum
+                        # labels already contain the actual database values.
+                        options = [
+                            item.replace("\\'", "'").replace("\\\\", "\\")
+                            for item in _re_enum_item.findall(items)
+                        ]
                         # Create Python enum class
                         enum_class_name = self._create_enum_class(
                             f"{table.name}_{colname}", options

@@ -3,6 +3,10 @@ Version history
 
 **UNRELEASED**
 
+- Fixed backslashes in native enum labels being removed before another backslash
+  or a single quote. This could merge distinct labels and raise ``LookupError`` when
+  reading rows with the generated models
+  (PR by @sangcodex)
 - Fixed the ``noconstraints`` option keeping foreign keys, which made the generated
   module fail with ``NameError: name 'ForeignKey' is not defined`` or
   ``NoForeignKeysError``. Tables with foreign keys are now generated without them and

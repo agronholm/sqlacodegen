@@ -310,6 +310,49 @@ def test_synthetic_enum_generation(generator: CodeGenerator) -> None:
     )
 
 
+@pytest.mark.parametrize("engine", ["mysql"], indirect=True)
+def test_enum_backslashes(generator: CodeGenerator) -> None:
+    """Only the labels read from a CHECK constraint need SQL unescaping."""
+    Table(
+        "items",
+        generator.metadata,
+        Column("path", SAEnum(r"one\\two", r"one\two", r"a\'b", "a'b", name="route")),
+        Column("kind", VARCHAR(20)),
+        CheckConstraint(r"kind IN ('one\\two', 'a\'b')"),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+        import enum
+
+        from sqlalchemy import CheckConstraint, Column, Enum, MetaData, Table
+
+        metadata = MetaData()
+
+
+        class ItemsKind(str, enum.Enum):
+            ONE_TWO = 'one\\\\two'
+            A_B = "a'b"
+
+
+        class Route(str, enum.Enum):
+            ONE__TWO = 'one\\\\\\\\two'
+            ONE_TWO = 'one\\\\two'
+            A__B = "a\\\\'b"
+            A_B = "a'b"
+
+
+        t_items = Table(
+            'items', metadata,
+            Column('path', Enum(Route, values_callable=lambda cls: [member.value for member in cls], name='route')),
+            Column('kind', Enum(ItemsKind, values_callable=lambda cls: [member.value for member in cls])),
+            CheckConstraint("kind IN ('one\\\\\\\\two', 'a\\\\'b')")
+        )
+        """,
+    )
+
+
 def test_enum_shared_values(generator: CodeGenerator) -> None:
     from sqlalchemy import Enum as SAEnum
 
