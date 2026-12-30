@@ -19,7 +19,7 @@ from sqlalchemy.schema import (
     UniqueConstraint,
 )
 from sqlalchemy.sql.expression import text
-from sqlalchemy.types import ARRAY, INTEGER, VARCHAR, Text
+from sqlalchemy.types import ARRAY, INTEGER, VARCHAR, NullType, Text
 
 from sqlacodegen.generators import CodeGenerator, DeclarativeGenerator
 
@@ -4172,5 +4172,48 @@ def test_enum_class_name_invalid_identifier(generator: CodeGenerator) -> None:
             id: Mapped[int] = mapped_column(Integer, primary_key=True)
             status: Mapped[OrderItemsStatus] = mapped_column(Enum(OrderItemsStatus, values_callable=lambda cls: [member.value for member in cls], name='order-items_status'), nullable=False)
             login: Mapped[_2faState] = mapped_column(Enum(_2faState, values_callable=lambda cls: [member.value for member in cls], name='2fa_state'), nullable=False)
+        """,
+    )
+
+
+@pytest.mark.parametrize(
+    "sqlalchemy_version, typing_names, annotation",
+    [((2, 0), "Any, Optional", "Any"), ((2, 1), "Optional", "object")],
+    indirect=["sqlalchemy_version"],
+    ids=["sqlalchemy20", "sqlalchemy21"],
+)
+def test_null_type(
+    sqlalchemy_version: None,
+    typing_names: str,
+    annotation: str,
+    generator: CodeGenerator,
+) -> None:
+    Table(
+        "places",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("location", NullType, nullable=False),
+        Column("area", NullType),
+    )
+
+    validate_code(
+        generator.generate(),
+        f"""\
+        from typing import {typing_names}
+
+        from sqlalchemy import Integer
+        from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+        from sqlalchemy.sql.sqltypes import NullType
+
+        class Base(DeclarativeBase):
+            type_annotation_map = {{{annotation}: NullType}}
+
+
+        class Places(Base):
+            __tablename__ = 'places'
+
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            location: Mapped[{annotation}] = mapped_column(NullType, nullable=False)
+            area: Mapped[Optional[{annotation}]] = mapped_column(NullType)
         """,
     )

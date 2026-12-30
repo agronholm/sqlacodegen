@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.engine import Engine
 from sqlalchemy.schema import Column, ForeignKeyConstraint, MetaData, Table
 from sqlalchemy.sql.expression import text
-from sqlalchemy.types import INTEGER, VARCHAR
+from sqlalchemy.types import INTEGER, VARCHAR, NullType
 
 from sqlacodegen.generators import CodeGenerator, DataclassGenerator
 
@@ -265,5 +265,44 @@ mapped_column
             __tablename__ = 'simple'
 
             id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
+        """,
+    )
+
+
+@pytest.mark.parametrize(
+    "sqlalchemy_version, typing_import, annotation",
+    [((2, 0), "from typing import Any\n\n", "Any"), ((2, 1), "", "object")],
+    indirect=["sqlalchemy_version"],
+    ids=["sqlalchemy20", "sqlalchemy21"],
+)
+def test_null_type(
+    sqlalchemy_version: None,
+    typing_import: str,
+    annotation: str,
+    generator: CodeGenerator,
+) -> None:
+    Table(
+        "places",
+        generator.metadata,
+        Column("id", INTEGER, primary_key=True),
+        Column("location", NullType, nullable=False),
+    )
+
+    validate_code(
+        generator.generate(),
+        f"""\
+{typing_import}from sqlalchemy import Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
+from sqlalchemy.sql.sqltypes import NullType
+
+class Base(MappedAsDataclass, DeclarativeBase):
+    type_annotation_map = {{{annotation}: NullType}}
+
+
+class Places(Base):
+    __tablename__ = 'places'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    location: Mapped[{annotation}] = mapped_column(NullType, nullable=False)
         """,
     )

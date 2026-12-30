@@ -45,7 +45,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import CompileError
 from sqlalchemy.sql.elements import TextClause
 from sqlalchemy.sql.type_api import UserDefinedType
-from sqlalchemy.types import TypeEngine
+from sqlalchemy.types import NullType, TypeEngine
 
 from .models import (
     ColumnAttribute,
@@ -1659,6 +1659,28 @@ class DeclarativeGenerator(TablesGenerator):
         relationship.name = self.find_free_name(
             preferred_name, global_names, local_names
         )
+
+    def render_module_variables(self, models: list[Model]) -> str:
+        # For a NullType column, SQLAlchemy looks for a type that fits the annotation and
+        # fails if there is none, so tell it that NullType does
+        if any(
+            isinstance(column_attr.column.type, NullType)
+            for model in models
+            if isinstance(model, ModelClass)
+            for column_attr in model.columns
+        ):
+            # Any, or object on SQLAlchemy 2.1
+            annotation = self.render_column_python_type(
+                Column(NullType, nullable=False)
+            )
+            self.base.declarations = [
+                f"{self.indentation}type_annotation_map = {{{annotation}: NullType}}"
+                if line == f"{self.indentation}pass"
+                else line
+                for line in self.base.declarations
+            ]
+
+        return super().render_module_variables(models)
 
     def render_models(self, models: list[Model]) -> str:
         rendered: list[str] = []
