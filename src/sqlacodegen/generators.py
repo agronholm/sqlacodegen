@@ -77,7 +77,7 @@ _re_enum_item = re.compile(r"'(.*?)(?<!\\)'")
 # Names that Python enums reject
 _re_reserved_enum_member = re.compile(r"mro$|_[^_](.*[^_])?_$")
 _re_invalid_identifier = re.compile(r"(?u)\W")
-
+POSTGRES_LIKE_NAMES = ("postgresql", "timescaledb",)
 
 @dataclass
 class LiteralImport:
@@ -1070,7 +1070,7 @@ class TablesGenerator(CodeGenerator):
                     continue
 
             # PostgreSQL specific fix: detect sequences from server_default
-            if column.server_default and self.bind.dialect.name == "postgresql":
+            if column.server_default and self.bind.dialect.name in POSTGRES_LIKE_NAMES:
                 if isinstance(column.server_default, DefaultClause) and isinstance(
                     column.server_default.arg, TextClause
                 ):
