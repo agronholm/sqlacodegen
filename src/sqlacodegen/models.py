@@ -52,7 +52,8 @@ class ColumnAttribute:
         return self.name
 
 
-JoinType = tuple[Model, ColumnAttribute | str, Model, ColumnAttribute | str]
+# Mapped class, its attribute, association table and the name of the column there
+JoinType = tuple[ModelClass, ColumnAttribute, Model, str]
 
 
 @dataclass

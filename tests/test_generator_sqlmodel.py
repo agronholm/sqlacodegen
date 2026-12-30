@@ -684,6 +684,39 @@ link_model=M2mChildItems, sa_relationship_kwargs={\
     )
 
 
+def test_manytomany_selfref_composite(generator: CodeGenerator) -> None:
+    Table(
+        "m2m_nodes",
+        generator.metadata,
+        Column("tenant", INTEGER, primary_key=True),
+        Column("node-id", INTEGER, primary_key=True),
+    )
+    Table(
+        "m2m_edges",
+        generator.metadata,
+        Column("src_tenant", INTEGER, primary_key=True),
+        Column("src-id", INTEGER, primary_key=True),
+        Column("dst_tenant", INTEGER, primary_key=True),
+        Column("dst-id", INTEGER, primary_key=True),
+        ForeignKeyConstraint(
+            ["src_tenant", "src-id"], ["m2m_nodes.tenant", "m2m_nodes.node-id"]
+        ),
+        ForeignKeyConstraint(
+            ["dst_tenant", "dst-id"], ["m2m_nodes.tenant", "m2m_nodes.node-id"]
+        ),
+    )
+
+    code = generator.generate()
+    assert "and_" in code.splitlines()[0]
+    for side in "src", "dst":
+        assert (
+            f"lambda: and_(M2mNodes.tenant == M2mEdges.{side}_tenant, "
+            f"M2mNodes.node_id == M2mEdges.{side}_id)"
+        ) in code
+
+    validate_code(code, code)
+
+
 def test_manytomany_composite(generator: CodeGenerator) -> None:
     Table(
         "composite_items",

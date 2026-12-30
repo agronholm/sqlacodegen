@@ -1442,7 +1442,9 @@ class DeclarativeGenerator(TablesGenerator):
                         relationship.primaryjoin = [
                             (
                                 relationship.source,
-                                elem.column.name,
+                                relationship.source.get_column_attribute(
+                                    elem.column.name
+                                ),
                                 relationship.association_table,
                                 col,
                             )
@@ -1451,7 +1453,9 @@ class DeclarativeGenerator(TablesGenerator):
                         relationship.secondaryjoin = [
                             (
                                 relationship.target,
-                                elem.column.name,
+                                relationship.target.get_column_attribute(
+                                    elem.column.name
+                                ),
                                 relationship.association_table,
                                 col,
                             )
@@ -1882,21 +1886,32 @@ class DeclarativeGenerator(TablesGenerator):
             else:
                 return "[" + ", ".join(rendered) + "]"
 
+        def render_association_column(model: Model, column_name: str) -> str:
+            if isinstance(model, ModelClass):
+                return f"{model.name}.{model.get_column_attribute(column_name)}"
+
+            # Names such as "from", "src-id" or "keys" don't work as attributes of
+            # Table.c
+            if (
+                not column_name.isidentifier()
+                or iskeyword(column_name)
+                or hasattr(type(model.table.c), column_name)
+            ):
+                return f"{model.name}.c[{column_name!r}]"
+
+            return f"{model.name}.c.{column_name}"
+
         def render_join(terms: list[JoinType]) -> str:
-            rendered_joins = []
-            for source, source_col, target, target_col in terms:
-                rendered = f"lambda: {source.name}.{source_col} == {target.name}."
-                if target.__class__ is Model:
-                    rendered += "c."
-
-                rendered += str(target_col)
-                rendered_joins.append(rendered)
-
+            rendered_joins = [
+                f"{source.name}.{source_attr} == "
+                + render_association_column(association, column_name)
+                for source, source_attr, association, column_name in terms
+            ]
             if len(rendered_joins) > 1:
-                rendered = ", ".join(rendered_joins)
-                return f"and_({rendered})"
+                self.add_literal_import("sqlalchemy", "and_")
+                return f"lambda: and_({', '.join(rendered_joins)})"
             else:
-                return rendered_joins[0]
+                return f"lambda: {rendered_joins[0]}"
 
         # Render keyword arguments
         kwargs: dict[str, Any] = {}
