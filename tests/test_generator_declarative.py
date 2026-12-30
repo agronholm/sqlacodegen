@@ -1573,6 +1573,83 @@ t_child_items = Table(
     )
 
 
+def test_manytomany_selfref_composite(generator: CodeGenerator) -> None:
+    Table(
+        "nodes",
+        generator.metadata,
+        Column("tenant", INTEGER, primary_key=True),
+        Column("id", INTEGER, primary_key=True),
+    )
+    Table(
+        "edges",
+        generator.metadata,
+        Column("src_tenant", INTEGER),
+        Column("src_id", INTEGER),
+        Column("dst_tenant", INTEGER),
+        Column("dst_id", INTEGER),
+        ForeignKeyConstraint(["src_tenant", "src_id"], ["nodes.tenant", "nodes.id"]),
+        ForeignKeyConstraint(["dst_tenant", "dst_id"], ["nodes.tenant", "nodes.id"]),
+    )
+
+    validate_code(
+        generator.generate(),
+        """\
+from sqlalchemy import Column, ForeignKeyConstraint, Integer, Table, and_
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Nodes(Base):
+    __tablename__ = 'nodes'
+
+    tenant: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    src_tenant_src: Mapped[list['Nodes']] = relationship('Nodes', secondary='edges', \
+primaryjoin=lambda: and_(Nodes.tenant == t_edges.c.dst_tenant, \
+Nodes.id == t_edges.c.dst_id), \
+secondaryjoin=lambda: and_(Nodes.tenant == t_edges.c.src_tenant, \
+Nodes.id == t_edges.c.src_id), back_populates='dst_tenant_dst')
+    dst_tenant_dst: Mapped[list['Nodes']] = relationship('Nodes', secondary='edges', \
+primaryjoin=lambda: and_(Nodes.tenant == t_edges.c.src_tenant, \
+Nodes.id == t_edges.c.src_id), \
+secondaryjoin=lambda: and_(Nodes.tenant == t_edges.c.dst_tenant, \
+Nodes.id == t_edges.c.dst_id), back_populates='src_tenant_src')
+
+
+t_edges = Table(
+    'edges', Base.metadata,
+    Column('src_tenant', Integer),
+    Column('src_id', Integer),
+    Column('dst_tenant', Integer),
+    Column('dst_id', Integer),
+    ForeignKeyConstraint(['dst_tenant', 'dst_id'], ['nodes.tenant', 'nodes.id']),
+    ForeignKeyConstraint(['src_tenant', 'src_id'], ['nodes.tenant', 'nodes.id'])
+)
+        """,
+    )
+
+
+@pytest.mark.parametrize("column_name", ["from", "src-id", "keys"])
+def test_manytomany_selfref_column_names(
+    generator: CodeGenerator, column_name: str
+) -> None:
+    Table("nodes", generator.metadata, Column("node-id", INTEGER, primary_key=True))
+    Table(
+        "edges",
+        generator.metadata,
+        Column(column_name, INTEGER, ForeignKey("nodes.node-id")),
+        Column("dst", INTEGER, ForeignKey("nodes.node-id")),
+    )
+
+    code = generator.generate()
+    assert f"lambda: Nodes.node_id == t_edges.c[{column_name!r}]" in code
+    assert "lambda: Nodes.node_id == t_edges.c.dst" in code
+    validate_code(code, code)
+
+
 def test_manytomany_composite(generator: CodeGenerator) -> None:
     Table(
         "simple_items",
