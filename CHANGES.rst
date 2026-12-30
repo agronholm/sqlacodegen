@@ -12,7 +12,8 @@ Version history
 - Fixed self-referential many-to-many relationships making the generated module fail if
   the foreign keys are composite (``NameError: name 'and_' is not defined``), or if a
   column has a name that can't be used as an attribute, such as ``from``, ``src-id`` or
-  ``keys`` (PR by @BarisCeyhun26)
+  ``keys`` (`#524 <https://github.com/agronholm/sqlacodegen/pull/524>`_; PR by
+  @BarisCeyhun26)
 
 **5.0.2**
 
