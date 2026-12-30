@@ -13,7 +13,7 @@ Version history
   ``MappedAnnotationError`` on import when a table has a column of a type that SQLAlchemy
   does not recognize (``NullType``), such as ``point`` on PostgreSQL or a column without
   a type on SQLite. The base class now has a ``type_annotation_map`` for such columns
-  (PR by @FounderByAI)
+  (`#525 <https://github.com/agronholm/sqlacodegen/pull/525>`_; PR by @FounderByAI)
 
 **5.0.2**
 
